@@ -1546,3 +1546,81 @@ class HolderStructureTests(SimpleTestCase):
             d = market.holders.fetch_holder_structure('510300', force=True)
         self.assertFalse(d['available'])
         self.assertTrue(d['message'])
+
+
+class MetaCacheStatusRegressionTests(SimpleTestCase):
+    """meta 必须在写缓存之后构建：首个成功响应即 fresh（审计回归）。
+
+    旧实现的时序缺陷：先组 data（内含 _cache_meta 读旧缓存状态）后
+    cache_set——冷启动首响 available=true 而 cache_status=unavailable，
+    且整个 TTL 内显示不出 fresh。本类用涨停池与两融两个代表端点锁行为。
+    """
+
+    def setUp(self):
+        market._cache.clear()
+        from .market import _sources
+        _sources._source_state.clear()
+
+    def test_zt_sentiment_first_response_is_fresh(self):
+        zt = pd.DataFrame({
+            '代码': ['605577'], '名称': ['龙版传媒'], '涨跌幅': [9.97],
+            '最新价': [15.55], '成交额': [5.0e8], '连板数': [5], '所属行业': ['出版'],
+        })
+        with patch('stocks.trading_calendar.is_trading_day', return_value=True), \
+             patch('stocks.market.sentiment.timezone.localdate', _FakeDate.today), \
+             patch('stocks.trading_calendar.timezone.localdate', _FakeDate.today), \
+             patch('akshare.stock_zt_pool_em', return_value=zt), \
+             patch('akshare.stock_zt_pool_dtgc_em', return_value=pd.DataFrame()), \
+             patch('akshare.stock_zt_pool_zbgc_em', return_value=pd.DataFrame()):
+            d = market.sentiment.fetch_zt_sentiment(force=True)
+        self.assertTrue(d['available'])
+        self.assertEqual(d['meta']['cache_status'], 'fresh')
+        self.assertIsNotNone(d['meta']['fetched_at'])
+        self.assertEqual(d['meta']['source_data_date'], '2026-09-06')
+
+    def test_margin_balance_first_response_is_fresh(self):
+        sse = pd.DataFrame({
+            '信用交易日期': [20260904], '融资余额': [1.3340e12],
+            '融券余量金额': [3.0e10], '融资融券余额': [1.3640e12],
+        })
+        sz = pd.DataFrame({
+            '融资买入额': [710.12], '融资余额': [12762.74], '融券卖出量': [0.28],
+            '融券余量': [12.18], '融券余额': [106.18], '融资融券余额': [12868.92],
+        })
+        with patch('stocks.trading_calendar.is_trading_day', return_value=True), \
+             patch('stocks.market.sentiment.timezone.localdate', _FakeDate.today), \
+             patch('stocks.trading_calendar.timezone.localdate', _FakeDate.today), \
+             patch('akshare.stock_margin_sse', return_value=sse), \
+             patch('akshare.stock_margin_szse', return_value=sz):
+            d = market.sentiment.fetch_margin_balance(force=True)
+        self.assertTrue(d['available'])
+        self.assertEqual(d['meta']['cache_status'], 'fresh')
+        self.assertIsNotNone(d['meta']['fetched_at'])
+
+    def test_margin_payload_missing_rz_is_null_not_zero(self):
+        # 数据诚信：任一市场融资余额缺失 → rz/rq 如实 None，不拿 0 冒充合计
+        data = market.sentiment._margin_payload(
+            date(2026, 9, 4), 'sh_sz',
+            {'total': 19000.0, 'rz': None, 'rq': None},
+            {'total': 13000.0, 'rz': 12000.0, 'rq': 1000.0},
+            None, None,
+        )
+        self.assertEqual(data['total'], 32000.0)
+        self.assertIsNone(data['rz'])
+        self.assertIsNone(data['rq'])
+
+
+class MarginSzseTotalNullTests(SimpleTestCase):
+    """深市明细「融资融券余额」列缺失时 total 如实 None（不拿融资口径冒充）。"""
+
+    def test_total_missing_is_null(self):
+        df = pd.DataFrame([{
+            '证券代码': '000001', '证券简称': '平安银行', '融资买入额': 1.2e8,
+            '融资余额': 46.4e8, '融券卖出量': 386672, '融券余量': 7432137,
+            '融券余额': 0.88e8,
+            # 故意不给「融资融券余额」列
+        }])
+        out = market.margin_stock._parse_szse(df)
+        self.assertEqual(out['000001']['rz'], 46.4)
+        self.assertEqual(out['000001']['rq'], 0.88)
+        self.assertIsNone(out['000001']['total'])

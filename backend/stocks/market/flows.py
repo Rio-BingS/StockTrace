@@ -316,17 +316,18 @@ def get_market_fund_flow_window(window, ttl=300):
             f'区间起点早于上游覆盖范围，实际自 {coverage_start} 起计算'
             if coverage_start and window.start.isoformat() < coverage_start else ''
         ),
-        'meta': _cache_meta(
-            cache_key, ttl,
-            _flow_source() + ' + 本站日度快照' if snap_in_window
-            else _flow_source() + ' (沪深合计 1.000001+0.399001)',
-            bool(rows),
-            source_data_date=rows[-1]['date'] if rows else None,
-            disclaimer='历史主力净流入来自东方财富，口径为沪深两市合计（单位元）；本地快照由收盘后预热自动积累。',
-        ),
     }
+    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     if rows:
         cache_set(cache_key, data)
+    data['meta'] = _cache_meta(
+        cache_key, ttl,
+        _flow_source() + ' + 本站日度快照' if snap_in_window
+        else _flow_source() + ' (沪深合计 1.000001+0.399001)',
+        bool(rows),
+        source_data_date=rows[-1]['date'] if rows else None,
+        disclaimer='历史主力净流入来自东方财富，口径为沪深两市合计（单位元）；本地快照由收盘后预热自动积累。',
+    )
     return data
 
 
@@ -358,12 +359,13 @@ def get_northbound_window(window, ttl=300):
             'outflow_days': sum(1 for i in valid if i['net_buy'] < 0),
         },
         'message': '' if has_net else (NORTH_DISCLOSURE_MSG if items else '区间内暂无北向数据'),
-        'meta': _cache_meta(
-            cache_key, ttl, series.get('source') or 'stock_hsgt_hist_em', has_net,
-            source_data_date=items[-1]['date'] if items else None,
-            disclaimer='北向资金为历史成交净买额口径，存在披露口径变化。',
-        ),
     }
+    # 先写缓存再取 meta（理由同大盘资金流窗口）
     if items:
         cache_set(cache_key, data)
+    data['meta'] = _cache_meta(
+        cache_key, ttl, series.get('source') or 'stock_hsgt_hist_em', has_net,
+        source_data_date=items[-1]['date'] if items else None,
+        disclaimer='北向资金为历史成交净买额口径，存在披露口径变化。',
+    )
     return data

@@ -216,15 +216,16 @@ def fetch_index_valuations(ttl=21600, force=False):
         'available': bool(items),
         'items': items,
         'message': '' if items else '指数估值暂不可用',
-        'meta': _cache_meta(
-            'index_valuations',
-            ttl,
-            'akshare.stock_index_pe_lg (乐咕乐股)',
-            bool(items),
-            source_data_date=items[-1]['date'] if items else None,
-            disclaimer='分位为当前滚动市盈率在该源全部可得历史（月度，自 2005 年）内的排名；创业板指/科创50 该源未提供。',
-        ),
     }
+    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     if items:
         cache_set('index_valuations', data)
+    data['meta'] = _cache_meta(
+        'index_valuations',
+        ttl,
+        'akshare.stock_index_pe_lg (乐咕乐股)',
+        bool(items),
+        source_data_date=items[-1]['date'] if items else None,
+        disclaimer='分位为当前滚动市盈率在该源全部可得历史（月度，自 2005 年）内的排名；创业板指/科创50 该源未提供。',
+    )
     return data

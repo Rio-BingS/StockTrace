@@ -244,20 +244,21 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
             f'区间起点早于上游覆盖范围，实际自 {coverage_start} 起计算'
             if coverage_start and window_start < coverage_start else ''
         ),
-        'meta': _cache_meta(
-            cache_key, ttl,
-            _flow_source(),
-            fetched > 0,
-            source_data_date=end_date,
-            disclaimer=(
-                '历史主力净流入来自东方财富，上游仅提供最近约 120 个交易日，'
-                '更早区间无法计算；为当日资金快照口径，不代表真实持仓变化。'
-            ),
-        ),
     }
+    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     # 只缓存完整结果；部分失败时下次请求仅重试失败标的（成功的走单只缓存）
     if fetched == len(NATIONAL_TEAM_ETFS):
         cache_set(cache_key, data)
+    data['meta'] = _cache_meta(
+        cache_key, ttl,
+        _flow_source(),
+        fetched > 0,
+        source_data_date=end_date,
+        disclaimer=(
+            '历史主力净流入来自东方财富，上游仅提供最近约 120 个交易日，'
+            '更早区间无法计算；为当日资金快照口径，不代表真实持仓变化。'
+        ),
+    )
     return data
 
 

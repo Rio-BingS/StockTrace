@@ -110,13 +110,14 @@ def fetch_zt_sentiment(ttl=600, force=False):
         'max_lb': int(lb.max()) if has_lb else None,
         'top': _zt_top(zt_df),
         'message': '' if chosen == today else f'今日暂无池数据，展示最近交易日 {chosen.isoformat()} 收盘口径',
-        'meta': _cache_meta(
-            'zt_sentiment', ttl, '东方财富涨停/跌停/炸板股池', True,
-            source_data_date=chosen.isoformat(),
-            disclaimer='盘中共为实时池口径，收盘后为全天口径；封板率 = 涨停/(涨停+炸板)。',
-        ),
     }
+    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set('zt_sentiment', data)
+    data['meta'] = _cache_meta(
+        'zt_sentiment', ttl, '东方财富涨停/跌停/炸板股池', True,
+        source_data_date=chosen.isoformat(),
+        disclaimer='盘中共为实时池口径，收盘后为全天口径；封板率 = 涨停/(涨停+炸板)。',
+    )
     return data
 
 
@@ -175,14 +176,20 @@ def _margin_payload(date_obj, scope, sh_today, sz_today, sh_prev, sz_prev):
     """组装两融卡片 payload；日变化仅用同口径前一日（沪深合计需两市都齐）。"""
     sz_today = sz_today or {}
     total = round(sh_today['total'] + (sz_today.get('total') or 0), 2)
-    rz = round((sh_today['rz'] or 0) + (sz_today.get('rz') or 0), 2)
+    # 融资余额任一市场缺失就如实 None（未知=null 不是 0）：拿 0 凑合计会
+    # 让下面的 rq = total - rz 把缺失的融券反推成虚高值。
+    sh_rz, sz_rz = sh_today.get('rz'), sz_today.get('rz')
+    if scope == 'sh_sz':
+        rz = round(sh_rz + sz_rz, 2) if sh_rz is not None and sz_rz is not None else None
+    else:
+        rz = sh_rz
     data = {
         'available': True,
         'date': date_obj.isoformat(),
         'scope': scope,
         'total': total,
         'rz': rz,
-        'rq': round(total - rz, 2),
+        'rq': round(total - rz, 2) if rz is not None else None,
         'sh_total': sh_today['total'],
         'sz_total': sz_today.get('total'),
         'chg_1d': None,
@@ -198,11 +205,6 @@ def _margin_payload(date_obj, scope, sh_today, sz_today, sh_prev, sz_prev):
         chg = round(total - prev_total, 2)
         data['chg_1d'] = chg
         data['chg_pct_1d'] = round(chg / prev_total * 100, 2)
-    data['meta'] = _cache_meta(
-        'margin_balance', ttl=21600, source='上交所/深交所两融汇总披露', available=True,
-        source_data_date=date_obj.isoformat(),
-        disclaimer='两融余额 T+1 披露；合计为沪深同日口径（不含北交所）。',
-    )
     return data
 
 
@@ -252,5 +254,11 @@ def fetch_margin_balance(ttl=21600, force=False):
             'meta': _cache_meta('margin_balance', ttl, '上交所/深交所两融汇总披露', False),
         })
 
+    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set('margin_balance', data)
+    data['meta'] = _cache_meta(
+        'margin_balance', ttl=21600, source='上交所/深交所两融汇总披露', available=True,
+        source_data_date=data['date'],
+        disclaimer='两融余额 T+1 披露；合计为沪深同日口径（不含北交所）。',
+    )
     return data

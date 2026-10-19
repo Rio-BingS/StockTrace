@@ -81,12 +81,13 @@ def fetch_holder_structure(code, ttl=_HOLDER_TTL, force=False):
         'code': code,
         'items': items[:8],
         'message': '',
-        'meta': _cache_meta(
-            key, ttl, '东财基金档案·持有人结构（基金定报）', True,
-            source_data_date=items[0]['announce_date'],
-            disclaimer='定报半年/年频披露、滞后 1-2 个季度；机构占比含汇金/险资/理财等'
-                       '全部机构，仅作长线配置盘的间接观察，非汇金单独口径。',
-        ),
     }
+    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set(key, data)
+    data['meta'] = _cache_meta(
+        key, ttl, '东财基金档案·持有人结构（基金定报）', True,
+        source_data_date=items[0]['announce_date'],
+        disclaimer='定报半年/年频披露、滞后 1-2 个季度；机构占比含汇金/险资/理财等'
+                   '全部机构，仅作长线配置盘的间接观察，非汇金单独口径。',
+    )
     return data
