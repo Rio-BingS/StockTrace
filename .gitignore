@@ -40,6 +40,7 @@ frontend/dist/
 
 # 本地工具与草稿
 .claude/
+.zcode/
 .reference-sector-flow.jpg
 .sector-desktop.png
 
