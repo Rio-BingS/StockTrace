@@ -192,6 +192,7 @@ async function removeStock(item) {
   try {
     await stockApi.remove(item.id)
     loadDashboard()
+    loadGroups()
   } catch (e) {
     toastError(errorMessage(e, '取消关注失败'))
   }
@@ -203,8 +204,15 @@ function goToDetail(item) {
 
 function onWatchlistRefresh() {
   loadDashboard()
+  loadGroups()
   // 添加后后端会后台拉行情，短时多刷几次
   burstRefresh.trigger()
+}
+
+function onStockUpdated() {
+  // 修改分组或持仓成本只需同步最新看板与分组计数，不触发新增用的突发补刷
+  loadDashboard()
+  loadGroups()
 }
 
 // 低配 VPS：看板交易时段 60s 轮询、非交易时段 10 分钟、页面隐藏暂停（FEF-04）；
@@ -305,7 +313,7 @@ onUnmounted(() => {
       @row-click="goToDetail"
       @ai-click="goToDetail"
       @delete="removeStock"
-      @refresh="onWatchlistRefresh"
+      @refresh="onStockUpdated"
     />
   </div>
 </template>

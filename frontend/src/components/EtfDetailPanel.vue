@@ -11,7 +11,7 @@ import {
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { marketApi } from '../api/stocks.js'
-import { formatNum, formatPct, formatSigned, pctClass } from '../utils/format.js'
+import { formatNum, formatPct, formatRate, formatSigned, pctClass } from '../utils/format.js'
 import { formatAmount, formatShare } from '../utils/marketFormat.js'
 import { ACCENT } from '../constants/colors.js'
 import { tooltip } from '../charts/theme.js'
@@ -19,6 +19,7 @@ import MarketDataStatus from './MarketDataStatus.vue'
 import { errorMessage, isCanceled } from '../utils/errorMessage.js'
 import { createRequestGuard } from '../utils/requestGuard.js'
 import { adjustHint, adjustLabel, priceSeriesName } from '../utils/adjust.js'
+import { beijingToday } from '../utils/tradingTime.js'
 
 use([
   LineChart,
@@ -44,17 +45,14 @@ const RANGE_OPTIONS = [
   ['1y', '1年'],
   ['custom', '自定义'],
 ]
-const _today = new Date()
-// 本地日期 YYYY-MM-DD；toISOString 是 UTC，北京时间 0-8 点会差一天（DAT-18）
-const _localDate = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// 按北京时间计算日期上限与默认区间，避免跨 UTC 零点偏差（DAT-18）
 const _ago = (days) => {
-  const d = new Date(_today)
-  d.setDate(d.getDate() - days)
-  return _localDate(d)
+  const [y, m, d] = beijingToday().split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d - days))
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
 }
 const customStart = ref(_ago(30))
-const customEnd = ref(_localDate(_today))
+const customEnd = ref(beijingToday())
 
 const quote = computed(() => data.value?.quote || {})
 const performance = computed(() => data.value?.price_performance || {})
@@ -245,41 +243,38 @@ onUnmounted(() => guard.abort())
         </button>
       </div>
       <div v-if="range === 'custom'" class="custom-range">
-        <input v-model="customStart" type="date" :max="customEnd" />
+        <input v-model="customStart" type="date" :max="customEnd || beijingToday()" />
         <span>至</span>
-        <input v-model="customEnd" type="date" :min="customStart" :max="customEnd" />
+        <input v-model="customEnd" type="date" :min="customStart" :max="beijingToday()" />
         <button class="apply" :disabled="!customStart || !customEnd || loading" @click="load">
           查询
         </button>
       </div>
-      <v-chart
-        v-if="history.length && chartOption.series"
-        :option="chartOption"
-        autoresize
-        class="chart"
-      />
-      <p v-if="history.length" class="history-range">
-        数据区间 {{ data.history.start_date }} ~ {{ data.history.end_date }} ·
-        {{ data.history.count }} 个交易日
-        <template v-if="adjustText">
-          · 价格口径
-          <span class="adjust-tag" :class="adjust" :title="adjustTitle">{{ adjustText }}</span>
-        </template>
-      </p>
-      <p v-if="shareHistory?.available" class="history-range">
-        虚线为份额曲线（右轴 · 上交所历史/本站快照）
-      </p>
-      <p v-else-if="shareHistory?.message" class="history-range">{{ shareHistory.message }}</p>
+      <template v-if="history.length">
+        <v-chart v-if="chartOption.series" :option="chartOption" autoresize class="chart" />
+        <p class="history-range">
+          数据区间 {{ data.history.start_date }} ~ {{ data.history.end_date }} ·
+          {{ data.history.count }} 个交易日
+          <template v-if="adjustText">
+            · 价格口径
+            <span class="adjust-tag" :class="adjust" :title="adjustTitle">{{ adjustText }}</span>
+          </template>
+        </p>
+      </template>
       <div v-else class="history-empty">
         <b>价格历史暂不可用</b>
         <p>当前行情仍可查看；历史数据源恢复后可重新刷新。</p>
       </div>
+      <p v-if="history.length && shareHistory?.available" class="history-range">
+        虚线为份额曲线（右轴 · 上交所历史/本站快照）
+      </p>
+      <p v-else-if="shareHistory?.message" class="history-range">{{ shareHistory.message }}</p>
 
       <!-- 持有人结构（定报，半年频）：汇金等长线配置盘的间接观察 -->
       <div v-if="holders?.available && holders.items?.length" class="holders">
         <div class="holders-head">
           <b>持有人结构（基金定报）</b>
-          <span>机构占比最新 {{ holders.items[0].institution_pct ?? '-' }}%</span>
+          <span>机构占比最新 {{ formatRate(holders.items[0].institution_pct, 1) }}</span>
           <span
             v-if="
               holders.items.length > 1 &&
@@ -306,9 +301,9 @@ onUnmounted(() => guard.abort())
           <tbody>
             <tr v-for="h in holders.items.slice(0, 4)" :key="h.announce_date">
               <td>{{ h.announce_date }}</td>
-              <td>{{ h.institution_pct ?? '-' }}%</td>
-              <td>{{ h.individual_pct ?? '-' }}%</td>
-              <td>{{ h.internal_pct ?? '-' }}%</td>
+              <td>{{ formatRate(h.institution_pct, 1) }}</td>
+              <td>{{ formatRate(h.individual_pct, 1) }}</td>
+              <td>{{ formatRate(h.internal_pct, 1) }}</td>
               <td>{{ formatShare(h.total_shares) }}</td>
             </tr>
           </tbody>

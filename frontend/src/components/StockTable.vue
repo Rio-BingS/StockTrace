@@ -63,7 +63,7 @@ function setDraft(item, key, value) {
 
 async function changeGroup(item, value) {
   try {
-    await stockApi.update(item.id, { group_id: value === '' ? null : Number(value) })
+    await stockApi.update(item.id, { group: value === '' ? null : Number(value) })
     emit('refresh')
   } catch {
     toastError('修改分组失败，请重试')

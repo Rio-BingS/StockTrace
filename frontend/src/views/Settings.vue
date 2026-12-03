@@ -20,6 +20,7 @@ const notice = ref('')
 
 // 表单状态：编辑时保留 id；api_key 为空表示不修改
 const form = ref(providerForm())
+const formError = ref('')
 const showForm = ref(false)
 const saving = ref(false)
 const testingId = ref(null)
@@ -51,16 +52,19 @@ function errText(e) {
 
 function openCreate() {
   form.value = providerForm()
+  formError.value = ''
   showForm.value = true
 }
 
 function openEdit(p) {
   form.value = providerForm(p)
+  formError.value = ''
   showForm.value = true
 }
 
 async function save() {
   saving.value = true
+  formError.value = ''
   errorMsg.value = ''
   notice.value = ''
   try {
@@ -82,7 +86,7 @@ async function save() {
     notice.value = '已保存'
     await load()
   } catch (e) {
-    errorMsg.value = '保存失败：' + errText(e)
+    formError.value = '保存失败：' + errText(e)
   } finally {
     saving.value = false
   }
@@ -248,6 +252,7 @@ onMounted(load)
               <input v-model="form.is_enabled" type="checkbox" /> 启用
             </label>
           </div>
+          <div v-if="formError" class="msg error" role="alert">{{ formError }}</div>
           <div class="modal-actions">
             <button class="btn" @click="showForm = false">取消</button>
             <button class="btn primary" :disabled="saving" @click="save">
