@@ -18,13 +18,16 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from datetime import date, timedelta
 
 import requests
 from django.utils import timezone
 
+from ..common.upstream import current_cancel_event, is_cancelled, remaining_deadline
 from ._cache import cache_get, _cache_meta, cache_set, _to_float
+from ._sources import _source_is_cool, _source_mark_fail, _source_mark_ok
 from .etf import NATIONAL_TEAM_ETFS
 from .periods import resolve_period
 
@@ -58,10 +61,32 @@ def _flow_source():
     return f'eastmoney.{_FLOW_LAST_HOST["host"]} fflow daykline'
 
 
+def _flow_hosts():
+    """镜像优先级：允许通过 STOCKTRACE_FFLOW_HOSTS 覆盖（境外 VPS 可把 push2delay 提前）。"""
+    raw = os.environ.get('STOCKTRACE_FFLOW_HOSTS', '').strip()
+    if raw:
+        hosts = tuple(h.strip() for h in raw.split(',') if h.strip())
+        if hosts:
+            return hosts
+    return _FLOW_APIS
+
+
+def _sleep_cancelable(seconds):
+    if seconds <= 0:
+        return
+    ev = current_cancel_event()
+    if ev is not None:
+        ev.wait(seconds)
+    else:
+        time.sleep(seconds)
+
+
 def fetch_flow_klines(secid):
     """东财 fflow 历史日线原始 klines；push2his 失败时退 push2delay（仅当日一根）。
 
-    secid 形如 '1.510300'（沪 ETF）、'0.159915'（深 ETF）、'1.000001'（上证指数/大盘）。
+    接入 _sources 冷却与上游池取消信号（BE-H5）：
+    - 境外 VPS 长期不可达的镜像触发冷却后直接跳过，避免每次 42s 空等；
+    - 请求超时取消时立即中止重试，释放 4 线程上游池。
     """
     params = {
         'lmt': '0', 'klt': '101', 'secid': secid,
@@ -69,24 +94,43 @@ def fetch_flow_klines(secid):
         'fields2': _FLOW_FIELDS,
         'ut': _FLOW_UT,
     }
+    hosts = _flow_hosts()
     errors = []
-    for host in _FLOW_APIS:
+    # 未冷却镜像优先；若全部已冷却仍保留最后一个作兜底探活
+    hot = [h for h in hosts if not _source_is_cool(f'em_fflow_{h}')]
+    if not hot and hosts:
+        hot = [hosts[-1]]
+    skipped = [h for h in hosts if h not in hot]
+    for h in skipped:
+        errors.append(f'{h}: cooled')
+
+    for host in hot:
+        if is_cancelled():
+            raise RuntimeError('request cancelled')
+        src_name = f'em_fflow_{host}'
         last = None
         for scheme, backoff in _FLOW_ATTEMPTS:
+            if is_cancelled():
+                raise RuntimeError('request cancelled')
+            timeout = remaining_deadline(_FLOW_REQUEST_TIMEOUT)
+            if timeout is not None and timeout <= 0:
+                raise RuntimeError('request deadline exceeded')
             try:
                 resp = requests.get(
                     f'{scheme}://{host}/api/qt/stock/fflow/daykline/get',
-                    params=params, timeout=_FLOW_REQUEST_TIMEOUT,
+                    params=params, timeout=timeout or _FLOW_REQUEST_TIMEOUT,
                 )
                 klines = (resp.json().get('data') or {}).get('klines') or []
                 if klines:
                     _FLOW_LAST_HOST['host'] = host
+                    _source_mark_ok(src_name)
                     return klines
                 last = RuntimeError('empty klines')
             except Exception as e:  # noqa: BLE001  网络/限流逐级降级
                 last = e
             if backoff:
-                time.sleep(backoff)
+                _sleep_cancelable(backoff)
+        _source_mark_fail(src_name, last)
         errors.append(f'{host}: {last}')
     raise RuntimeError('; '.join(errors))
 
@@ -114,15 +158,21 @@ def parse_flow_kline(row):
 
 
 
-def flow_history(code, ttl=_FLOW_HIST_TTL):
-    """单只 ETF 的历史每日资金流（进程内缓存，日历感知保鲜）。"""
+def _flow_history_with_hit(code, ttl=_FLOW_HIST_TTL):
+    """返回 (rows, from_cache)，便于外层在命中缓存时跳过限流 sleep（BE-H5）。"""
     cache_key = f'em_fflow_hist_{code}'
     cached = cache_get(cache_key, ttl)
     if cached is not None:
-        return cached
+        return cached, True
     rows = [r for r in (parse_flow_kline(k) for k in _fetch_klines(code)) if r]
     if rows:
         cache_set(cache_key, rows)
+    return rows, False
+
+
+def flow_history(code, ttl=_FLOW_HIST_TTL):
+    """单只 ETF 的历史每日资金流（进程内缓存，日历感知保鲜）。"""
+    rows, _ = _flow_history_with_hit(code, ttl=ttl)
     return rows
 
 
@@ -139,7 +189,10 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
     )
     custom = window.preset == 'custom'
     if custom:
-        cache_key = f'ntf_flow_{start or "begin"}_{end or "now"}'
+        cache_key = f'ntf_flow_{window.start.isoformat()}_{window.end.isoformat()}'
+        cached = cache_get(cache_key, ttl)
+        if cached is not None:
+            return cached
         window_start = window.start.isoformat()
         window_end = window.end.isoformat()
         trading_tail = None
@@ -171,10 +224,14 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
         return _unavailable_payload(cache_key, ttl, 'custom' if custom else period, window_start, str(e))
 
     for code, name in NATIONAL_TEAM_ETFS:
+        if is_cancelled():
+            logger.warning('国家队资金流请求已超时取消，中止剩余标的抓取')
+            break
         if consecutive_fail >= _NTF_CONSECUTIVE_FAIL_LIMIT:
             logger.error('国家队资金流连续失败 %d 只，提前终止', consecutive_fail)
             break
         try:
+            was_cached = cache_get(f'em_fflow_hist_{code}', _FLOW_HIST_TTL) is not None
             rows = flow_history(code)
         except Exception as e:  # noqa: BLE001  单只失败不阻断整体
             failed_codes.append(code)
@@ -187,13 +244,15 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
             coverage_start = min(coverage_start or rows[0]['date'], rows[0]['date'])
 
         if trading_tail:
-            window = rows[-trading_tail:]
+            win_rows = rows[-trading_tail:]
         else:
-            window = [r for r in rows if window_start <= r['date'] <= window_end]
-        total_main = sum(r['main_net'] or 0 for r in window)
-        for r in window:
-            daily_total[r['date']] = daily_total.get(r['date'], 0.0) + (r['main_net'] or 0)
-        closes = [r['close'] for r in window if r.get('close') is not None]
+            win_rows = [r for r in rows if window_start <= r['date'] <= window_end]
+        main_vals = [r['main_net'] for r in win_rows if r.get('main_net') is not None]
+        total_main = sum(main_vals) if main_vals else None
+        for r in win_rows:
+            if r.get('main_net') is not None:
+                daily_total[r['date']] = daily_total.get(r['date'], 0.0) + r['main_net']
+        closes = [r['close'] for r in win_rows if r.get('close') is not None]
         window_change = (
             round((closes[-1] / closes[0] - 1) * 100, 3)
             if len(closes) >= 2 and closes[0] else None
@@ -201,23 +260,24 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
         items.append({
             'code': code,
             'name': name,
-            'available': bool(window),
-            'days': len(window),
-            'total_main_net': total_main if window else None,
-            'up_days': sum(1 for r in window if (r['main_net'] or 0) > 0),
-            'down_days': sum(1 for r in window if (r['main_net'] or 0) < 0),
+            'available': bool(win_rows),
+            'days': len(win_rows),
+            'total_main_net': total_main,
+            'up_days': sum(1 for v in main_vals if v > 0),
+            'down_days': sum(1 for v in main_vals if v < 0),
             'last_close': closes[-1] if closes else None,
             'window_change_pct': window_change,
         })
-        time.sleep(_FLOW_FETCH_INTERVAL)
+        if not was_cached:
+            _sleep_cancelable(_FLOW_FETCH_INTERVAL)
 
-    items.sort(key=lambda x: (x['total_main_net'] or 0), reverse=True)
+    items.sort(key=lambda x: (x['total_main_net'] is not None, x['total_main_net'] or 0), reverse=True)
     daily_series = [
         {'date': d, 'main_net': round(v, 2)}
         for d, v in sorted(daily_total.items())
     ]
-    valued = [i for i in items if i['available']]
-    grand_total = sum(i['total_main_net'] or 0 for i in valued)
+    valued = [i for i in items if i['available'] and i['total_main_net'] is not None]
+    grand_total = sum(i['total_main_net'] for i in valued) if valued else None
     end_date = daily_series[-1]['date'] if daily_series else None
 
     data = {
@@ -234,9 +294,9 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
             'etf_count': len(NATIONAL_TEAM_ETFS),
             'fetched_count': fetched,
             'available_count': len(valued),
-            'total_main_net': grand_total if valued else None,
-            'inflow_count': sum(1 for i in valued if (i['total_main_net'] or 0) > 0),
-            'outflow_count': sum(1 for i in valued if (i['total_main_net'] or 0) < 0),
+            'total_main_net': grand_total,
+            'inflow_count': sum(1 for i in valued if i['total_main_net'] > 0),
+            'outflow_count': sum(1 for i in valued if i['total_main_net'] < 0),
         },
         'failed_codes': failed_codes,
         'message': '' if fetched else '历史资金流暂不可用（上游限流或网络异常）',
@@ -247,6 +307,7 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
     }
     # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     # 只缓存完整结果；部分失败时下次请求仅重试失败标的（成功的走单只缓存）
+    is_partial = 0 < fetched < len(NATIONAL_TEAM_ETFS)
     if fetched == len(NATIONAL_TEAM_ETFS):
         cache_set(cache_key, data)
     data['meta'] = _cache_meta(
@@ -258,6 +319,7 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
             '历史主力净流入来自东方财富，上游仅提供最近约 120 个交易日，'
             '更早区间无法计算；为当日资金快照口径，不代表真实持仓变化。'
         ),
+        fresh_uncached=is_partial,
     )
     return data
 

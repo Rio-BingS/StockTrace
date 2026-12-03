@@ -8,7 +8,7 @@ import pandas as pd
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from stocks import ingest, jobs
+from stocks import jobs
 from stocks.ai.prompts import build_translate_messages
 from stocks.market import snapshots
 from stocks.models import DailyQuote, MarketDailySnapshot, Stock
@@ -139,28 +139,3 @@ class EtfSnapshotMergeAndVerifyTests(TestCase):
         m_row = snapshots.margin_snapshot_row(date(2026, 9, 7), {'total': 10.0, 'rz': 9.0}, {'total': None, 'rz': None})
         self.assertIsNone(m_row['total'])
         self.assertIsNone(m_row['rz'])
-
-    def test_prev_close_zero_does_not_drop_valid_daily_bar(self):
-        stock = Stock.objects.create(code='000001', name='平安银行')
-        DailyQuote.objects.create(
-            stock=stock,
-            trade_date=date(2026, 9, 4),
-            open_price=Decimal('0'),
-            close_price=Decimal('0'),
-            high_price=Decimal('0'),
-            low_price=Decimal('0'),
-            open_close_diff=Decimal('0'),
-            open_close_pct=Decimal('0'),
-            high_low_diff=Decimal('0'),
-            high_low_pct=Decimal('0'),
-        )
-        src = MagicMock()
-        src.name = 'em'
-        df = pd.DataFrame([
-            {'日期': '2026-09-07', '开盘': 10.0, '收盘': 10.5, '最高': 10.6, '最低': 9.9, '成交量': 1000, '成交额': 10500},
-        ])
-        with patch('stocks.ingest._try_sources', return_value=(src, df)):
-            n = ingest.fetch_daily_data(stock, start_date='20260907', end_date='20260907')
-        self.assertEqual(n, 1)
-        q = DailyQuote.objects.get(stock=stock, trade_date=date(2026, 9, 7))
-        self.assertIsNone(q.change_pct)

@@ -373,7 +373,9 @@ _DAILY_WAIT_SECONDS = 1800
 
 
 def _guarded(func, lock_name, wait=_INTRADAY_SKIP):
-    """包装定时任务：执行前取任务锁，取不到记 WARNING 并跳过本次。"""
+    """包装定时任务：执行前取任务锁，取不到记 WARNING 并跳过本次；结束后归还 DB 连接。"""
+    from django.db import close_old_connections
+
     from .task_lock import TaskLock
 
     @functools.wraps(func)
@@ -385,6 +387,7 @@ def _guarded(func, lock_name, wait=_INTRADAY_SKIP):
         try:
             return func(*args, **kwargs)
         finally:
+            close_old_connections()
             lock.release()
 
     wrapper.lock_name = lock_name

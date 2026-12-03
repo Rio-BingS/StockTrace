@@ -7,6 +7,14 @@ from ..common.codes import exchange, exchange_prefix
 from .base import DataSource, _to_numeric_cols
 
 
+def _check_rs_error(rs, op):
+    """检查 BaoStock 查询 error_code，非 '0' 时抛错以触发 SourceChain 冷却（M-07）。"""
+    err = getattr(rs, 'error_code', None)
+    if isinstance(err, str) and err not in ('', '0'):
+        msg = getattr(rs, 'error_msg', '') or err
+        raise RuntimeError(f'baostock {op} error {err}: {msg}')
+
+
 class BaoStockSource(DataSource):
     """BaoStock 数据源 - 独立服务器，不受东方财富网络限制
 
@@ -34,10 +42,11 @@ class BaoStockSource(DataSource):
         with _bs_session() as bs:
             rs = bs.query_history_k_data_plus(
                 bs_code,
-                'date,open,high,low,close,volume,amount',
+                'date,open,high,low,close,volume,amount,tradestatus',
                 start_date=sd, end_date=ed,
                 frequency='d', adjustflag='2'
             )
+            _check_rs_error(rs, 'fetch_daily')
             rows = []
             while rs.next():
                 rows.append(rs.get_row_data())
@@ -46,6 +55,11 @@ class BaoStockSource(DataSource):
             return pd.DataFrame()
 
         df = pd.DataFrame(rows, columns=rs.fields)
+        # 过滤停牌日（tradestatus == '0'，成交量为 0 的占位行，DET-H4）
+        if 'tradestatus' in df.columns:
+            df = df[df['tradestatus'].astype(str) == '1'].drop(columns=['tradestatus'])
+            if df.empty:
+                return pd.DataFrame()
         df = df.rename(columns={
             'date': '日期', 'open': '开盘', 'high': '最高',
             'low': '最低', 'close': '收盘', 'volume': '成交量',
@@ -69,6 +83,7 @@ class BaoStockSource(DataSource):
                 start_date=date_str, end_date=end_dt[:10] if ' ' in end_dt else end_dt,
                 frequency='5', adjustflag='2'
             )
+            _check_rs_error(rs, 'fetch_minute')
             rows = []
             while rs.next():
                 rows.append(rs.get_row_data())
@@ -91,6 +106,7 @@ class BaoStockSource(DataSource):
             return None
         with _bs_session() as bs:
             rs = bs.query_stock_basic(code=bs_code)
+            _check_rs_error(rs, 'fetch_stock_name')
             while rs.next():
                 row = rs.get_row_data()
                 return row[1]  # code_name 字段

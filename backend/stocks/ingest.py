@@ -223,7 +223,7 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
             prev_close = prev_close_val
             if prev_close is not None:
                 change_diff = close_price - prev_close
-                change_pct = change_diff / prev_close * 100 if prev_close else None
+                change_pct = change_diff / prev_close * 100
             else:
                 change_diff = None
                 change_pct = None

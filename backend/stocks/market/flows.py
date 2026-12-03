@@ -7,7 +7,7 @@ import logging
 import akshare as ak
 import pandas as pd
 
-from ._cache import cache_get, _cache_meta, cache_set, stale_or, _to_float
+from ._cache import _cache_get_or_load, _cache_meta, _to_float, cache_get, cache_set, stale_or
 from ._sources import SourceChain, _safe_df_call
 from .periods import period_cache_key
 
@@ -246,89 +246,90 @@ def get_market_fund_flow_window(window, ttl=300):
     from .snapshots import MARKET_FF_SCOPE, MARKET_FF_UNIT, fetch_market_ff_merged_rows, market_ff_snapshot_rows
 
     cache_key = period_cache_key('market_ff_win', window)
-    cached = cache_get(cache_key, ttl)
-    if cached is not None:
-        return cached
 
-    upstream_error = ''
-    upstream_rows = []
-    try:
-        merged, errors = fetch_market_ff_merged_rows()
-        upstream_rows = [merged[d] for d in sorted(merged)]
-        if not upstream_rows and errors:
-            upstream_error = '；'.join(errors)
-            logger.warning('大盘资金流窗口上游无数据: %s', upstream_error)
-    except Exception as e:  # noqa: BLE001  线路降级
-        upstream_error = str(e)
-        logger.warning('大盘资金流窗口获取失败: %s', e)
+    def _load():
+        upstream_error = ''
+        upstream_rows = []
+        try:
+            merged, errors = fetch_market_ff_merged_rows()
+            upstream_rows = [merged[d] for d in sorted(merged)]
+            if not upstream_rows and errors:
+                upstream_error = '；'.join(errors)
+                logger.warning('大盘资金流窗口上游无数据: %s', upstream_error)
+        except Exception as e:  # noqa: BLE001  线路降级
+            upstream_error = str(e)
+            logger.warning('大盘资金流窗口获取失败: %s', e)
 
-    # 合并：上游为主，快照补缺（上游挂了就全靠快照）
-    by_date = {r['date']: r for r in upstream_rows}
-    snap_all = market_ff_snapshot_rows()
-    snap_in_window = [
-        r for r in snap_all
-        if r['date'] not in by_date and window.contains(r['date'])
-    ]
-    rows = sorted(
-        list(by_date.values()) + snap_in_window,
-        key=lambda r: r['date'],
-    )
-    rows = [r for r in rows if window.contains(r['date'])]
-    # 覆盖起点取上游与快照中最早的一根（可能早于窗口起点，配合 truncated 语义）
-    all_dates = [r['date'] for r in upstream_rows] + [r['date'] for r in snap_all]
-    coverage_start = min(all_dates) if all_dates else None
-    total = lambda key: round(sum(r.get(key) or 0 for r in rows), 2)  # noqa: E731
-
-    if upstream_rows:
-        message = ''
-    elif snap_in_window:
-        message = (
-            f'东财上游暂不可用，已展示本地日度快照积累的 {len(snap_in_window)} 个交易日'
-            '（每个收盘后自动积累，上游恢复后自动回补历史）'
+        # 合并：上游为主，快照补缺（上游挂了就全靠快照）
+        by_date = {r['date']: r for r in upstream_rows}
+        snap_all = market_ff_snapshot_rows()
+        snap_in_window = [
+            r for r in snap_all
+            if r['date'] not in by_date and window.contains(r['date'])
+        ]
+        rows = sorted(
+            list(by_date.values()) + snap_in_window,
+            key=lambda r: r['date'],
         )
-    elif upstream_error:
-        # 上游错误原文已写日志，对外不回显（SEC-07）
-        message = '大盘资金流获取失败，稍后可重试'
-    else:
-        message = '区间内暂无数据'
+        rows = [r for r in rows if window.contains(r['date'])]
+        # 覆盖起点取上游与快照中最早的一根（可能早于窗口起点，配合 truncated 语义）
+        all_dates = [r['date'] for r in upstream_rows] + [r['date'] for r in snap_all]
+        coverage_start = min(all_dates) if all_dates else None
 
-    data = {
-        'available': bool(rows),
-        'window': window.meta(),
-        'coverage_start': coverage_start,
-        'truncated': bool(coverage_start and window.start.isoformat() < coverage_start),
-        'items': rows,
-        # 口径标注：沪深两市合计，金额单位元（total_* 同单位，前端负责换算展示）
-        'scope': MARKET_FF_SCOPE,
-        'unit': MARKET_FF_UNIT,
-        'summary': {
-            'days': len(rows),
-            'total_main_net': total('main_net') if rows else None,
-            'total_super_net': total('super_net') if rows else None,
-            'total_large_net': total('large_net') if rows else None,
-            'total_mid_net': total('mid_net') if rows else None,
-            'total_small_net': total('small_net') if rows else None,
-            'inflow_days': sum(1 for r in rows if (r.get('main_net') or 0) > 0),
-            'outflow_days': sum(1 for r in rows if (r.get('main_net') or 0) < 0),
-        },
-        'message': message,
-        'note': (
-            f'区间起点早于上游覆盖范围，实际自 {coverage_start} 起计算'
-            if coverage_start and window.start.isoformat() < coverage_start else ''
-        ),
-    }
-    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
-    if rows:
+        def total(key):
+            vals = [r.get(key) for r in rows if r.get(key) is not None]
+            return round(sum(vals), 2) if vals else None
+
+        if upstream_rows:
+            message = ''
+        elif snap_in_window:
+            message = (
+                f'东财上游暂不可用，已展示本地日度快照积累的 {len(snap_in_window)} 个交易日'
+                '（每个收盘后自动积累，上游恢复后自动回补历史）'
+            )
+        elif upstream_error:
+            # 上游错误原文已写日志，对外不回显（SEC-07）
+            message = '大盘资金流获取失败，稍后可重试'
+        else:
+            message = '区间内暂无数据'
+
+        data = {
+            'available': bool(rows),
+            'window': window.meta(),
+            'coverage_start': coverage_start,
+            'truncated': bool(coverage_start and window.start.isoformat() < coverage_start),
+            'items': rows,
+            # 口径标注：沪深两市合计，金额单位元（total_* 同单位，前端负责换算展示）
+            'scope': MARKET_FF_SCOPE,
+            'unit': MARKET_FF_UNIT,
+            'summary': {
+                'days': len(rows),
+                'total_main_net': total('main_net'),
+                'total_super_net': total('super_net'),
+                'total_large_net': total('large_net'),
+                'total_mid_net': total('mid_net'),
+                'total_small_net': total('small_net'),
+                'inflow_days': sum(1 for r in rows if (r.get('main_net') or 0) > 0),
+                'outflow_days': sum(1 for r in rows if (r.get('main_net') or 0) < 0),
+            },
+            'message': message,
+            'note': (
+                f'区间起点早于上游覆盖范围，实际自 {coverage_start} 起计算'
+                if coverage_start and window.start.isoformat() < coverage_start else ''
+            ),
+        }
         cache_set(cache_key, data)
-    data['meta'] = _cache_meta(
-        cache_key, ttl,
-        _flow_source() + ' + 本站日度快照' if snap_in_window
-        else _flow_source() + ' (沪深合计 1.000001+0.399001)',
-        bool(rows),
-        source_data_date=rows[-1]['date'] if rows else None,
-        disclaimer='历史主力净流入来自东方财富，口径为沪深两市合计（单位元）；本地快照由收盘后预热自动积累。',
-    )
-    return data
+        data['meta'] = _cache_meta(
+            cache_key, ttl,
+            _flow_source() + ' + 本站日度快照' if snap_in_window
+            else _flow_source() + ' (沪深合计 1.000001+0.399001)',
+            bool(rows),
+            source_data_date=rows[-1]['date'] if rows else None,
+            disclaimer='历史主力净流入来自东方财富，口径为沪深两市合计（单位元）；本地快照由收盘后预热自动积累。',
+        )
+        return data
+
+    return _cache_get_or_load(cache_key, ttl, _load)
 
 
 def get_northbound_window(window, ttl=300):
@@ -336,36 +337,34 @@ def get_northbound_window(window, ttl=300):
     from .institutions import NORTH_DISCLOSURE_MSG, fetch_northbound_flow_series
 
     cache_key = period_cache_key('north_win', window)
-    cached = cache_get(cache_key, ttl)
-    if cached is not None:
-        return cached
 
-    series = fetch_northbound_flow_series(days=400)
-    items = [i for i in series.get('items', []) if window.contains(i.get('date'))]
-    valid = [i for i in items if i.get('net_buy') is not None]
-    total_net = round(sum(i['net_buy'] for i in valid), 2)
-    # 区间内有数据但净买额全 null 时如实标不可用
-    has_net = bool(valid)
+    def _load():
+        series = fetch_northbound_flow_series(days=400)
+        items = [i for i in series.get('items', []) if window.contains(i.get('date'))]
+        valid = [i for i in items if i.get('net_buy') is not None]
+        total_net = round(sum(i['net_buy'] for i in valid), 2)
+        # 区间内有数据但净买额全 null 时如实标不可用
+        has_net = bool(valid)
 
-    data = {
-        'available': has_net,
-        'window': window.meta(),
-        'coverage_start': items[0]['date'] if items else None,
-        'items': items,
-        'summary': {
-            'days': len(valid),
-            'total_net_buy': total_net if has_net else None,
-            'inflow_days': sum(1 for i in valid if i['net_buy'] > 0),
-            'outflow_days': sum(1 for i in valid if i['net_buy'] < 0),
-        },
-        'message': '' if has_net else (NORTH_DISCLOSURE_MSG if items else '区间内暂无北向数据'),
-    }
-    # 先写缓存再取 meta（理由同大盘资金流窗口）
-    if items:
+        data = {
+            'available': has_net,
+            'window': window.meta(),
+            'coverage_start': items[0]['date'] if items else None,
+            'items': items,
+            'summary': {
+                'days': len(valid),
+                'total_net_buy': total_net if has_net else None,
+                'inflow_days': sum(1 for i in valid if i['net_buy'] > 0),
+                'outflow_days': sum(1 for i in valid if i['net_buy'] < 0),
+            },
+            'message': '' if has_net else (NORTH_DISCLOSURE_MSG if items else '区间内暂无北向数据'),
+        }
         cache_set(cache_key, data)
-    data['meta'] = _cache_meta(
-        cache_key, ttl, series.get('source') or 'stock_hsgt_hist_em', has_net,
-        source_data_date=items[-1]['date'] if items else None,
-        disclaimer='北向资金为历史成交净买额口径，存在披露口径变化。',
-    )
-    return data
+        data['meta'] = _cache_meta(
+            cache_key, ttl, series.get('source') or 'stock_hsgt_hist_em', has_net,
+            source_data_date=items[-1]['date'] if items else None,
+            disclaimer='北向资金为历史成交净买额口径，存在披露口径变化。',
+        )
+        return data
+
+    return _cache_get_or_load(cache_key, ttl, _load)

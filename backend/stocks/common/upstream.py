@@ -23,16 +23,44 @@ _BREAKER_THRESHOLD = 3
 _BREAKER_OPEN_SECONDS = 60
 _breaker_lock = threading.Lock()
 _breaker = {}  # label -> {'timeouts': 连续超时次数, 'open_until': monotonic 秒}
+_task_ctx = threading.local()
 
 
 def _request_deadline():
     return float(getattr(settings, 'STOCKTRACE_REQUEST_DEADLINE', 100))
 
 
-def _run_loader(loader):
+def current_cancel_event():
+    """返回当前上游池线程绑定的取消信号；不在池中执行时返回 None（BE-H5）。"""
+    return getattr(_task_ctx, 'cancel_event', None)
+
+
+def is_cancelled():
+    """当前池任务是否已超时取消或到达截止时刻。"""
+    ev = getattr(_task_ctx, 'cancel_event', None)
+    if ev is not None and ev.is_set():
+        return True
+    dl = getattr(_task_ctx, 'deadline', None)
+    return dl is not None and time.monotonic() >= dl
+
+
+def remaining_deadline(default=None):
+    """当前池任务剩余预算（秒）；不在池中时返回 default。"""
+    dl = getattr(_task_ctx, 'deadline', None)
+    if dl is None:
+        return default
+    rem = max(0.0, dl - time.monotonic())
+    return min(default, rem) if default is not None else rem
+
+
+def _run_loader(loader, cancel_ev=None, deadline=None):
+    _task_ctx.cancel_event = cancel_ev
+    _task_ctx.deadline = deadline
     try:
         return loader()
     finally:
+        _task_ctx.cancel_event = None
+        _task_ctx.deadline = None
         close_old_connections()  # 池线程长驻：用完归还 DB 连接
 
 
@@ -43,11 +71,15 @@ def _call_with_deadline(loader, label):
         st = _breaker.get(label)
         if st and st['open_until'] > now:
             raise UpstreamCircuitOpen(label)
-    future = _UPSTREAM_POOL.submit(_run_loader, loader)
+    budget = _request_deadline()
+    cancel_ev = threading.Event()
+    deadline = time.monotonic() + budget
+    future = _UPSTREAM_POOL.submit(_run_loader, loader, cancel_ev, deadline)
     try:
-        result = future.result(timeout=_request_deadline())
+        result = future.result(timeout=budget)
     except FutureTimeout:
-        future.cancel()  # 还在排队则不再执行；已在跑的线程无法强停，由上游 socket 超时兜底
+        cancel_ev.set()  # 通知多请求加载器尽快退出循环，避免占死 4 线程上游池（BE-H5）
+        future.cancel()  # 还在排队则不再执行
         with _breaker_lock:
             st = _breaker.setdefault(label, {'timeouts': 0, 'open_until': 0.0})
             st['timeouts'] += 1

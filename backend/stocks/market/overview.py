@@ -7,7 +7,6 @@ import time
 
 from ._cache import _now_str
 from ._sources import get_source_health
-from .etf import _fetch_etf_spot_df, get_etf_share_radar, get_national_team_etfs
 from .flows import fetch_hsgt_flow, fetch_market_activity, fetch_market_fund_flow_hist
 from .indices import fetch_index_trend, fetch_index_valuations, fetch_major_indices
 from .sectors import _sector_payload, fetch_concept_fund_flow
@@ -90,46 +89,29 @@ def get_market_trend(days=120, start=None, end=None):
 
 def warm_post_close_lagging():
     """
-    收盘后降频预热：只刷新可能晚到的行情缓存。
-    不写自选 SQLite，不拉已冻结的指数现价/涨跌家数/板块当日排名/机构季报。
+    收盘后降频落库与自检（BE-H1）。
+
+    调度器运行在独立进程（stocktrace-scheduler）中，与 Gunicorn 不共享进程内内存缓存；
+    此处只执行持久化到 MarketDailySnapshot 的快照抓取与自检告警，避免在调度进程内
+    空耗 1H2G 内存与上游配额去预热 Web 不可见的本地 OrderedDict。
     """
     started = time.time()
-    logger.info("收盘后晚到数据预热开始")
+    logger.info("收盘后日度快照落库与自检开始")
 
-    try:
-        fetch_hsgt_flow(force=True)
-    except Exception as e:  # 边界：预热失败只降级，不影响后续预热步骤
-        logger.warning("预热北向资金失败: %s", e, exc_info=True)
-    time.sleep(0.8)
-
-    try:
-        fetch_market_fund_flow_hist(days=30, force=True)
-    except Exception as e:  # 边界：预热失败只降级，不影响后续预热步骤
-        logger.warning("预热大盘资金历史失败: %s", e, exc_info=True)
-    time.sleep(0.8)
-
-    try:
-        # force 一次 ETF 现货表，再重建两个派生缓存
-        _fetch_etf_spot_df(force=True)
-        get_national_team_etfs(force=True)
-        get_etf_share_radar(force=True)
-    except Exception as e:  # 边界：预热失败只降级，不影响后续预热步骤
-        logger.warning("预热 ETF 份额/雷达失败: %s", e, exc_info=True)
-
-    # 上面已把当日板块/ETF 数据拉热，顺手落日度快照（幂等，重跑覆盖）
     try:
         from . import snapshots
         saved = snapshots.save_daily_snapshots()
         logger.info("日度快照落库: %s", saved)
-    except Exception as e:  # 边界：预热失败只降级，不影响后续预热步骤
+    except Exception as e:  # 边界：落库失败只降级，不影响自检与后续调度
         logger.warning("日度快照落库失败: %s", e, exc_info=True)
 
-    # 快照自检：缺 kind/行数不足时推送告警（每自然日最多推一次，避免 30 分钟轮询刷屏）
+    # 快照自检：缺 kind/行数不足/沪深覆盖不全时推送告警（每自然日最多推一次，避免 30 分钟轮询刷屏）
     try:
         from django.utils import timezone as _tz
 
         from ..alerts import push_message
         from ._cache import cache_get, cache_set
+        from . import snapshots
 
         missing = snapshots.verify_daily_snapshots()
         if missing:
@@ -142,14 +124,7 @@ def warm_post_close_lagging():
                     f"{_tz.localdate()} 快照缺失或行数不足: {', '.join(missing)}\n"
                     '（大盘/板块资金流可能受上游影响，详见 /api/market/ sources_health）',
                 )
-    except Exception as e:  # 边界：预热失败只降级，不影响后续预热步骤
+    except Exception as e:  # 边界：自检失败只降级
         logger.warning("快照自检失败: %s", e, exc_info=True)
 
-    # 总览扇出预热：压掉重启/隔夜后首个请求的全量上游冷启动（实测冷启 3 分钟级）
-    try:
-        get_market_overview()
-        logger.info("总览预热完成")
-    except Exception as e:  # 边界：预热失败只降级，不影响后续预热步骤
-        logger.warning("总览预热失败: %s", e, exc_info=True)
-
-    logger.info("收盘后晚到数据预热结束，耗时 %.1fs", time.time() - started)
+    logger.info("收盘后日度快照任务结束，耗时 %.1fs", time.time() - started)

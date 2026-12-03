@@ -34,8 +34,9 @@ def _source_state_put(name, st):
 
 
 def _source_is_cool(name):
-    st = _source_state.get(name) or {}
-    until = st.get('cool_until') or 0
+    with _source_lock:
+        st = _source_state.get(name)
+        until = (st.get('cool_until') or 0) if st else 0
     return time.time() < until
 
 

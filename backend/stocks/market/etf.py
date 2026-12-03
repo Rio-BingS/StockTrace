@@ -10,7 +10,15 @@ from django.utils import timezone
 
 from ..common.envelope import envelope
 from ..errors import BadRequest
-from ._cache import cache_get, _cache_meta, cache_set, _now_str, stale_or, _to_float
+from ._cache import (
+    _cache_get_or_load,
+    _cache_meta,
+    _now_str,
+    _to_float,
+    cache_get,
+    cache_set,
+    stale_or,
+)
 from .holders import fetch_holder_structure
 from ..common.pagination import paginate
 from ._query import _sort_items
@@ -70,18 +78,24 @@ _ETF_SCOPE_RULE_VERSION = 'equity-broad-v2'
 
 
 def _fetch_etf_spot_df(ttl=180, force=False):
-    """全市场 ETF 现货（较重，单独缓存）。"""
-    if not force:
-        cached = cache_get('etf_spot_df', ttl)
-        if cached is not None:
-            return cached
+    """全市场 ETF 现货（较重，单独缓存 + 单飞合并并发冷拉，BE-H4）。"""
+    def _load():
+        df = _safe_df_call(ak.fund_etf_spot_em, source_name='em_etf_spot')
+        if df is None or df.empty:
+            return stale_or('etf_spot_df', None)
+        return df
 
-    df = _safe_df_call(ak.fund_etf_spot_em, source_name='em_etf_spot')
-    if df is None or df.empty:
+    if force:
+        df = _safe_df_call(ak.fund_etf_spot_em, source_name='em_etf_spot')
+        if df is None or df.empty:
+            return stale_or('etf_spot_df', None)
+        cache_set('etf_spot_df', df)
+        return df
+
+    res = _cache_get_or_load('etf_spot_df', ttl, _load)
+    if res is None or (hasattr(res, 'empty') and res.empty):
         return stale_or('etf_spot_df', None)
-
-    cache_set('etf_spot_df', df)
-    return df
+    return res
 
 
 def _etf_scope(item):
@@ -284,54 +298,54 @@ def _history_cache_key(code, range_name, start_date=None, end_date=None):
 def _etf_history(code, range_name='3m', start_date=None, end_date=None, ttl=1200):
     """range_name 为固定档位；start_date 给定时按自定义起止日期取数（end_date 缺省今天）。"""
     cache_key = _history_cache_key(code, range_name, start_date, end_date)
-    cached = cache_get(cache_key, ttl)
-    if cached is not None:
-        return cached['items']
 
-    if start_date:
-        start = start_date
-        end = end_date or timezone.localdate()
-    else:
-        end = timezone.localdate()
-        start = end - timedelta(days=_RANGE_LOOKBACK_DAYS[range_name])
-    # 多源路由：东财优先；东财失败/限流时切新浪（新浪无成交额/换手率，字段如实为 None）
-    # 东财取前复权（DAT-14）：ETF 份额折算/分红会让不复权价格出现断崖，区间收益失真；
-    # 新浪接口不提供复权参数，只能不复权，复权口径见 _ETF_HIST_ADJUST 并在 meta 标注
-    df, source = _first_ok([
-        (lambda: ak.fund_etf_hist_em(
-            symbol=code, period='daily',
-            start_date=start.strftime('%Y%m%d'), end_date=end.strftime('%Y%m%d'),
-            adjust='qfq',
-        ), 'em_etf_hist'),
-        (lambda: ak.fund_etf_hist_sina(symbol=_etf_sina_symbol(code)), 'sina_etf_hist'),
-    ])
-    if df is None or df.empty:
-        return (stale_or(cache_key, None) or {}).get('items', [])
+    def _load():
+        if start_date:
+            start = start_date
+            end = end_date or timezone.localdate()
+        else:
+            end = timezone.localdate()
+            start = end - timedelta(days=_RANGE_LOOKBACK_DAYS[range_name])
+        # 多源路由：东财优先；东财失败/限流时切新浪（新浪无成交额/换手率，字段如实为 None）
+        # 东财取前复权（DAT-14）：ETF 份额折算/分红会让不复权价格出现断崖，区间收益失真；
+        # 新浪接口不提供复权参数，只能不复权，复权口径见 _ETF_HIST_ADJUST 并在 meta 标注
+        df, source = _first_ok([
+            (lambda: ak.fund_etf_hist_em(
+                symbol=code, period='daily',
+                start_date=start.strftime('%Y%m%d'), end_date=end.strftime('%Y%m%d'),
+                adjust='qfq',
+            ), 'em_etf_hist'),
+            (lambda: ak.fund_etf_hist_sina(symbol=_etf_sina_symbol(code)), 'sina_etf_hist'),
+        ])
+        if df is None or df.empty:
+            return stale_or(cache_key, {'available': False, 'items': [], 'source': None})
 
-    if source == 'em_etf_hist':
-        items = []
-        for _, row in df.iterrows():
-            items.append({
-                'date': str(row.get('日期', ''))[:10],
-                'open': _to_float(row.get('开盘')),
-                'close': _to_float(row.get('收盘')),
-                'high': _to_float(row.get('最高')),
-                'low': _to_float(row.get('最低')),
-                'volume': _to_float(row.get('成交量')),
-                'turnover': _to_float(row.get('成交额')),
-                'change_pct': _to_float(row.get('涨跌幅')),
-                'turnover_rate': _to_float(row.get('换手率')),
-            })
-    else:
-        items = _parse_sina_etf_hist(df)
-        # 新浪返回全量历史，按 [start, end] 双边截断（东财由 start_date/end_date
-        # 服务端过滤）；只截起点会让自定义区间混入 end 之后的行（DAT-14）
-        start_s, end_s = start.isoformat(), end.isoformat()
-        items = [item for item in items if start_s <= item['date'] <= end_s]
+        if source == 'em_etf_hist':
+            items = []
+            for _, row in df.iterrows():
+                items.append({
+                    'date': str(row.get('日期', ''))[:10],
+                    'open': _to_float(row.get('开盘')),
+                    'close': _to_float(row.get('收盘')),
+                    'high': _to_float(row.get('最高')),
+                    'low': _to_float(row.get('最低')),
+                    'volume': _to_float(row.get('成交量')),
+                    'turnover': _to_float(row.get('成交额')),
+                    'change_pct': _to_float(row.get('涨跌幅')),
+                    'turnover_rate': _to_float(row.get('换手率')),
+                })
+        else:
+            items = _parse_sina_etf_hist(df)
+            # 新浪返回全量历史，按 [start, end] 双边截断（东财由 start_date/end_date
+            # 服务端过滤）；只截起点会让自定义区间混入 end 之后的行（DAT-14）
+            start_s, end_s = start.isoformat(), end.isoformat()
+            items = [item for item in items if start_s <= item['date'] <= end_s]
 
-    # items 与来源存同一个缓存值（DAT-19）：分两个 key 会被 LRU 分别淘汰，meta 来源误标
-    cache_set(cache_key, {'available': bool(items), 'items': items, 'source': source})
-    return items
+        # items 与来源存同一个缓存值（DAT-19）：分两个 key 会被 LRU 分别淘汰，meta 来源误标
+        return {'available': bool(items), 'items': items, 'source': source}
+
+    res = _cache_get_or_load(cache_key, ttl, _load)
+    return (res or {}).get('items', [])
 
 
 def _history_source(cache_key):
@@ -408,8 +422,10 @@ def get_etf_detail(code, range_name='3m', start_date=None, end_date=None):
     else:
         chg_payload = {f'share_chg_{n}d': None for n in (1, 5, 20)}
         share_message = '尚未积累日度份额快照，暂不提供 1/5/20 日份额变化。'
-    history = _etf_history(code, range_name=range_name, start_date=start, end_date=end)
-    history_key = _history_cache_key(code, range_name, start, end)
+    hist_start = start if range_name == 'custom' else None
+    hist_end = end if range_name == 'custom' else None
+    history = _etf_history(code, range_name=range_name, start_date=hist_start, end_date=hist_end)
+    history_key = _history_cache_key(code, range_name, hist_start, hist_end)
     history_dates = [item['date'] for item in history if item.get('date')]
     history_src = _history_source(history_key)
     history_adjust = _ETF_HIST_ADJUST.get(history_src, 'none')

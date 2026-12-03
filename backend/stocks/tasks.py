@@ -149,8 +149,24 @@ def _drain_pending(run_id):
             logger.exception("补拉排队股票 %s 失败", stock_id)
 
 
+def _finish_or_pop_pending(run_id, **kwargs):
+    """原子检查排队集合：非空时弹出下一个 stock_id 继续补拉，空时才置 running=False（M-03）。"""
+    global _started_at
+    with _lock:
+        if _state['run_id'] != run_id:
+            return None
+        if _pending:
+            stock_id = _pending.pop()
+            _state['task'] = 'one'
+            return stock_id
+        _state.update(running=False, task=None, stale=False, last_finished=timezone.now().isoformat(), **kwargs)
+        _started_at = None
+        return None
+
+
 def _worker(run_id, job, args, lock, lock_held):
-    """后台线程：（必要时等锁）→ 执行任务 → 补拉排队 → 释放锁。"""
+    """后台线程：（必要时等锁）→ 执行任务 → 补拉排队 → 原子收尾 → 释放锁。"""
+    global _started_at
     try:
         if not lock_held:
             if not lock.acquire(timeout=_PENDING_LOCK_WAIT_SECONDS):
@@ -159,18 +175,39 @@ def _worker(run_id, job, args, lock, lock_held):
                 _finish(run_id, last_status='error', last_error='拉取锁长时间被其他任务占用，已放弃')
                 return
             lock_held = True
+            # 真正拿到锁后重置计时，避免合法等锁时间被误判为运行挂死（M-03）
+            with _lock:
+                if _state['run_id'] == run_id:
+                    _started_at = time.monotonic()
+                    _state['stale'] = False
         result = job(run_id, *args)
         extra = _drain_pending(run_id)
-        if extra:
-            result = {'main': result, 'pending': extra}
-        _finish(run_id, last_results=result, last_status='success', last_error=None)
+        while True:
+            final_res = {'main': result, 'pending': extra} if extra else result
+            next_id = _finish_or_pop_pending(
+                run_id, last_results=final_res, last_status='success', last_error=None,
+            )
+            if next_id is None:
+                break
+            try:
+                extra.append(_do_one(run_id, next_id, True))
+            except Exception:  # 边界：单只补拉失败不影响其余排队股票
+                logger.exception("补拉排队股票 %s 失败", next_id)
+            extra.extend(_drain_pending(run_id))
     except Exception as e:  # 后台线程边界：任何异常都要落到任务状态里，否则前端一直显示运行中
         logger.exception("后台拉取任务 %s 失败", job.__name__)
-        try:
-            _drain_pending(run_id)
-        except Exception:
-            logger.exception("补拉排队股票失败")
-        _finish(run_id, last_status='error', last_error=str(e))
+        while True:
+            try:
+                _drain_pending(run_id)
+            except Exception:
+                logger.exception("补拉排队股票失败")
+            next_id = _finish_or_pop_pending(run_id, last_status='error', last_error=str(e))
+            if next_id is None:
+                break
+            try:
+                _do_one(run_id, next_id, True)
+            except Exception:
+                logger.exception("补拉排队股票 %s 失败", next_id)
     finally:
         if lock_held:
             lock.release()

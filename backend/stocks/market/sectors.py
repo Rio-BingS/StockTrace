@@ -129,17 +129,29 @@ _THS_SORT_FIELD = 'tradename'
 _THS_SORT_ORDER = 'asc'
 
 
+_ths_racer = None
+
+
 def _ths_hexin_v():
-    """生成（或复用一分钟内的）同花顺 hexin-v token。"""
+    """生成（或复用一分钟内的）同花顺 hexin-v token，复用单一 V8 isolate 避免 1H2G 内存震荡。"""
+    global _ths_racer
     with _ths_token_lock:
         now = time.time()
         if _ths_token['v'] and now - _ths_token['at'] < _THS_TOKEN_TTL:
             return _ths_token['v']
         import py_mini_racer
 
-        js_code = py_mini_racer.MiniRacer()
-        js_code.eval(_THS_JS_PATH.read_text(encoding='utf-8'))
-        _ths_token['v'] = js_code.call('v')
+        if _ths_racer is None:
+            racer = py_mini_racer.MiniRacer()
+            racer.eval(_THS_JS_PATH.read_text(encoding='utf-8'))
+            _ths_racer = racer
+        try:
+            token = _ths_racer.call('v')
+        except Exception:  # noqa: BLE001 V8 isolate 异常类型不固定，重建一次兜底
+            _ths_racer = py_mini_racer.MiniRacer()
+            _ths_racer.eval(_THS_JS_PATH.read_text(encoding='utf-8'))
+            token = _ths_racer.call('v')
+        _ths_token['v'] = token
         _ths_token['at'] = now
         return _ths_token['v']
 

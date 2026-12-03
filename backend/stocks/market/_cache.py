@@ -191,13 +191,23 @@ def is_fresh(ts, ttl):
         return False
 
 
-def _cache_meta(cache_key, ttl, source, available, source_data_date=None, disclaimer=''):
+def _cache_meta(
+    cache_key, ttl, source, available, source_data_date=None, disclaimer='', fresh_uncached=False,
+):
     """统一市场 API 元数据；缓存状态只使用 fresh/stale/unavailable。"""
     with _cache_lock:
         item = _cache.get(cache_key)
-    if not item or item.get('neg'):
+    if not available:
+        # 响应本身已不可用时，绝不引用此前残留的好缓存元信息造成 available=False + stale 矛盾（BE-H4）
         cache_status = 'unavailable'
         fetched_at = None
+    elif not item or item.get('neg'):
+        if fresh_uncached:
+            cache_status = 'fresh'
+            fetched_at = _local_iso(time.time())
+        else:
+            cache_status = 'unavailable'
+            fetched_at = None
     else:
         cache_status = 'fresh' if is_fresh(item['ts'], ttl) else 'stale'
         fetched_at = _local_iso(item['ts'])
@@ -206,7 +216,7 @@ def _cache_meta(cache_key, ttl, source, available, source_data_date=None, discla
     # 写入时刻推算所属交易日；都不知道给 null。不再用「日历上最近收盘日」——
     # stale_or 返回几天前的旧数据时会被误标成最新交易日
     data_as_of = str(source_data_date)[:10] if source_data_date else None
-    if data_as_of is None and item and not item.get('neg') and _calendar_enabled():
+    if data_as_of is None and available and item and not item.get('neg') and _calendar_enabled():
         try:
             data_as_of = _session_date_at(item['ts'])
         except Exception:

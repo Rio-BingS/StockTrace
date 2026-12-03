@@ -134,5 +134,7 @@ def _custom_window(start_raw, end_raw, today, max_days, allow_future_end, defaul
 
 
 def period_cache_key(prefix, window):
-    """带区间的缓存键。"""
-    return f'{prefix}_{window.start.isoformat()}_{window.end.isoformat()}'
+    """带区间的缓存键：预设档位不掺入自然日，避免周末/节假日跨天冲刷日历感知缓存（BE-H4）。"""
+    if window.preset != 'custom':
+        return f'{prefix}_{window.preset}'
+    return f'{prefix}_custom_{window.start.isoformat()}_{window.end.isoformat()}'

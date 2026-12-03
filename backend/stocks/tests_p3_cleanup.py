@@ -174,21 +174,11 @@ class MarketLoggingTests(TestCase):
     def test_warmup_failure_logs_warning_with_traceback(self):
         from stocks.market import overview
 
-        boom = patch.multiple(
-            'stocks.market.overview',
-            fetch_hsgt_flow=lambda **k: (_ for _ in ()).throw(RuntimeError('a')),
-            fetch_market_fund_flow_hist=lambda **k: None,
-            _fetch_etf_spot_df=lambda **k: None,
-            get_national_team_etfs=lambda **k: None,
-            get_etf_share_radar=lambda **k: None,
-            get_market_overview=lambda: None,
-        )
-        with boom, patch('stocks.market.overview.time.sleep'), \
-                patch('stocks.market.snapshots.save_daily_snapshots', return_value={}), \
+        with patch('stocks.market.snapshots.save_daily_snapshots', side_effect=RuntimeError('a')), \
                 patch('stocks.market.snapshots.verify_daily_snapshots', return_value=None), \
                 self.assertLogs('stocks.market.overview', level='WARNING') as cm:
             overview.warm_post_close_lagging()
-        rec = [r for r in cm.records if '预热北向资金失败' in r.getMessage()]
+        rec = [r for r in cm.records if '日度快照落库失败' in r.getMessage()]
         self.assertEqual(rec[0].levelno, logging.WARNING)
         self.assertIsNotNone(rec[0].exc_info)
 
