@@ -25,10 +25,20 @@ class StockSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('股票代码须为 6 位数字')
         return code
 
+    def validate_cost_price(self, value):
+        if value is not None and (value < 0 or value >= 10**6):
+            raise serializers.ValidationError('持仓成本价须在 0 到 999999.9999 之间')
+        return value
+
+    def validate_quantity(self, value):
+        if value is not None and (value < 0 or value > 10**12):
+            raise serializers.ValidationError('持仓股数须在 0 到 10^12 之间')
+        return value
+
     class Meta:
         model = Stock
         fields = ['id', 'code', 'name', 'is_active', 'group', 'cost_price', 'quantity', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'is_active', 'created_at']
         extra_kwargs = {
             'name': {'required': False, 'allow_blank': True},
             'cost_price': {'required': False, 'allow_null': True},

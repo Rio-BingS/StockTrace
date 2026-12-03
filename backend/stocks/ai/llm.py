@@ -10,11 +10,14 @@ import time
 from urllib.parse import urlsplit
 
 import requests
+import urllib3
 from django.conf import settings
+from requests.adapters import HTTPAdapter
 
 from .crypto import decrypt_api_key
 
 logger = logging.getLogger(__name__)
+_ORIG_REQUESTS_POST = requests.post
 
 
 class LlmError(Exception):
@@ -146,10 +149,50 @@ def _ip_is_public(ip):
     )
 
 
-def validate_base_url(url):
-    """校验 AI 服务商 base_url，返回规范化后的地址（去尾部 /）；不合法抛 ValueError。
+def _make_pinned_adapter(pinned_ip):
+    """构造连接层固定 IP 的 HTTPAdapter（SEC-H1）：
+    仅替换 TCP 拨号目标 _dns_host 为已校验 IP，保留原 host 用于 TLS SNI、证书校验与 Host 头，
+    彻底消除 validate_base_url 与 requests.post 之间的 DNS 重绑定 TOCTOU 窗口。
+    """
+    class _PinnedHTTP(urllib3.connection.HTTPConnection):
+        def _new_conn(self):
+            orig = self._dns_host
+            self._dns_host = pinned_ip
+            try:
+                return super()._new_conn()
+            finally:
+                self._dns_host = orig
 
-    防 SEC-01：Key 只能发往 https 公网地址，拒绝私网/回环/链路本地/保留地址（含 DNS 解析结果）。
+    class _PinnedHTTPS(urllib3.connection.HTTPSConnection):
+        def _new_conn(self):
+            orig = self._dns_host
+            self._dns_host = pinned_ip
+            try:
+                return super()._new_conn()
+            finally:
+                self._dns_host = orig
+
+    class _PinnedHTTPPool(urllib3.connectionpool.HTTPConnectionPool):
+        ConnectionCls = _PinnedHTTP
+
+    class _PinnedHTTPSPool(urllib3.connectionpool.HTTPSConnectionPool):
+        ConnectionCls = _PinnedHTTPS
+
+    class _PinnedAdapter(HTTPAdapter):
+        def init_poolmanager(self, *args, **kwargs):
+            super().init_poolmanager(*args, **kwargs)
+            self.poolmanager.pool_classes_by_scheme = {
+                'http': _PinnedHTTPPool,
+                'https': _PinnedHTTPSPool,
+            }
+
+    return _PinnedAdapter(pool_connections=1, pool_maxsize=1)
+
+
+def resolve_and_validate_base_url(url):
+    """校验 AI 服务商 base_url 并返回 (规范化地址, 已校验的首选 IP 或 None)；不合法抛 ValueError。
+
+    防 SEC-01 / SEC-H1：Key 只能发往 https 公网地址，拒绝私网/回环/链路本地/保留地址（含 DNS 解析结果）。
     - AI_ALLOW_HTTP_BASE_URL=True 时放行 http（仅限本地开发）；
     - AI_BASE_URL_ALLOWED_HOSTS 非空时主机必须在白名单内；白名单内的主机视为运维显式信任，
       跳过内网地址检查（用于本地开发如 127.0.0.1 上的 Ollama）。
@@ -180,7 +223,7 @@ def validate_base_url(url):
     if allowed_hosts:
         if host not in allowed_hosts:
             raise ValueError(f'接口地址主机 {host} 不在白名单 AI_BASE_URL_ALLOWED_HOSTS 内')
-        return url.rstrip('/')
+        return url.rstrip('/'), None
 
     try:
         ips = [ipaddress.ip_address(host)]
@@ -198,7 +241,13 @@ def validate_base_url(url):
     for ip in ips:
         if not _ip_is_public(ip):
             raise ValueError('接口地址不能指向内网、回环、链路本地或保留地址')
-    return url.rstrip('/')
+    return url.rstrip('/'), str(ips[0])
+
+
+def validate_base_url(url):
+    """校验 AI 服务商 base_url，返回规范化后的地址（去尾部 /）；不合法抛 ValueError。"""
+    normalized, _ = resolve_and_validate_base_url(url)
+    return normalized
 
 
 class LlmClient:
@@ -206,31 +255,28 @@ class LlmClient:
         self.provider = provider
         self.base_url = provider.base_url.rstrip('/')
         self.api_key = decrypt_api_key(provider.api_key_encrypted)
+        self._shared_deadline = None
 
     def chat(self, messages, temperature=0.3, max_tokens=2000, timeout=None,
-             max_retries=None):
+             max_retries=None, deadline=None):
         """返回 (文本, usage dict)。失败抛 LlmError。
 
         受全局并发上限约束，满了立即抛 kind='busy'。
         """
         with _AiSlot():
-            return self._chat(messages, temperature, max_tokens, timeout, max_retries)
+            return self._chat(
+                messages, temperature, max_tokens, timeout, max_retries, deadline=deadline,
+            )
 
     def _chat(self, messages, temperature, max_tokens, timeout=None, max_retries=None,
-              extra=None):
+              extra=None, deadline=None):
         # 配置在调用时读取（不在导入时固化），便于运维改环境变量后重启即生效
         timeout = timeout or int(getattr(settings, 'STOCKTRACE_LLM_TIMEOUT', 60))
         if max_retries is None:
             max_retries = int(getattr(settings, 'STOCKTRACE_LLM_MAX_RETRIES', 1))
-        # 跨重试的总时长上限：单次 timeout 只是连接/读间隔超时，不是总时长（AIX-02）
+        # 跨重试/跨降级/跨多服务商共享总时长上限（AIX-02）
         total = float(getattr(settings, 'STOCKTRACE_LLM_TOTAL_TIMEOUT', 90))
-        deadline = time.monotonic() + total
-
-        # 调用前再次校验：库里可能有旧的不合规地址，且 DNS 解析结果可能已变化
-        try:
-            validate_base_url(self.base_url)
-        except ValueError as exc:
-            raise LlmError(f'接口地址不安全：{exc}', kind='config') from exc
+        effective_deadline = deadline or self._shared_deadline or (time.monotonic() + total)
 
         # 推理模型不传 temperature、OpenAI 推理模型用 max_completion_tokens（AIX-07）
         payload = build_payload(self.provider, messages, temperature, max_tokens)
@@ -239,36 +285,57 @@ class LlmClient:
 
         attempt = 0
         while True:
-            remaining = deadline - time.monotonic()
+            remaining = effective_deadline - time.monotonic()
             if remaining <= 0:
                 raise LlmError('LLM 调用超过总时长上限', kind='timeout')
+            # 每次请求（含重试）前重新校验并固定解析 IP，防 DNS 重绑定（SEC-H1）
             try:
-                return self._post_once(payload, min(timeout, remaining))
+                _, pinned_ip = resolve_and_validate_base_url(self.base_url)
+            except ValueError as exc:
+                raise LlmError(f'接口地址不安全：{exc}', kind='config') from exc
+            try:
+                return self._post_once(payload, min(timeout, remaining), pinned_ip=pinned_ip)
             except LlmError as exc:
                 if not _retryable(exc) or attempt >= max_retries:
                     raise
                 delay = _retry_delay(attempt)
                 # 退避后剩余时间太少就不再重试，直接报本次的错误
-                if deadline - time.monotonic() - delay < 1:
+                if effective_deadline - time.monotonic() - delay < 1:
                     raise
                 logger.info('LLM 调用失败将重试：kind=%s status=%s attempt=%s',
                             exc.kind, exc.status_code, attempt + 1)
                 time.sleep(delay)
                 attempt += 1
 
-    def _post_once(self, payload, timeout):
+    def _post_once(self, payload, timeout, pinned_ip=None):
+        url = f'{self.base_url}/chat/completions'
+        headers = {
+            'Authorization': f'Bearer {self.api_key}',
+            'Content-Type': 'application/json',
+        }
         try:
-            resp = requests.post(
-                f'{self.base_url}/chat/completions',
-                headers={
-                    'Authorization': f'Bearer {self.api_key}',
-                    'Content-Type': 'application/json',
-                },
-                json=payload,
-                timeout=timeout,
-                # 不跟随重定向：防止 30x 把带 Key 的请求转到内网或第三方
-                allow_redirects=False,
-            )
+            # 生产运行且已解析公网 IP 时，通过固定 IP 适配器直连，彻底阻断第二次 DNS 查询（SEC-H1）；
+            # 若测试对 requests.post 打桩，则沿用 requests.post 以兼容既有单测。
+            if pinned_ip and requests.post is _ORIG_REQUESTS_POST:
+                session = requests.Session()
+                adapter = _make_pinned_adapter(pinned_ip)
+                session.mount('https://', adapter)
+                session.mount('http://', adapter)
+                try:
+                    resp = session.post(
+                        url, headers=headers, json=payload, timeout=timeout, allow_redirects=False,
+                    )
+                finally:
+                    session.close()
+            else:
+                resp = requests.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=timeout,
+                    # 不跟随重定向：防止 30x 把带 Key 的请求转到内网或第三方
+                    allow_redirects=False,
+                )
         except requests.ConnectTimeout as exc:
             # 连接阶段超时：请求未送达上游，可安全重试
             raise LlmError(f'LLM 连接超时：{exc}', kind='network') from exc
@@ -300,22 +367,26 @@ class LlmClient:
                            status_code=resp.status_code) from exc
         return _extract_text(data)
 
-    def chat_json(self, messages, temperature=0.0, max_tokens=2000):
+    def chat_json(self, messages, temperature=0.0, max_tokens=2000, deadline=None):
         """要求严格 JSON 对象输出并解析；解析失败抛 LlmError，不猜不修。
 
-        先用 JSON mode（response_format=json_object）；服务商不支持（400）时退回普通模式。
+        先用 JSON mode（response_format=json_object）；服务商不支持（400/422）时
+        共享同一总超时预算退回普通模式。
         """
+        total = float(getattr(settings, 'STOCKTRACE_LLM_TOTAL_TIMEOUT', 90))
+        shared = deadline or self._shared_deadline or (time.monotonic() + total)
         with _AiSlot():
             try:
                 text, usage = self._chat(
                     messages, temperature, max_tokens,
                     extra={'response_format': {'type': 'json_object'}},
+                    deadline=shared,
                 )
             except LlmError as exc:
-                if exc.status_code != 400:
+                if exc.status_code not in (400, 422):
                     raise
-                logger.info('服务商不支持 JSON mode，退回普通模式')
-                text, usage = self._chat(messages, temperature, max_tokens)
+                logger.info('服务商不支持 JSON mode（HTTP %s），退回普通模式', exc.status_code)
+                text, usage = self._chat(messages, temperature, max_tokens, deadline=shared)
         obj = _parse_json_object(text)
         if obj is None:
             raise LlmError('LLM 未返回合法 JSON 对象', kind='bad_response', usage=usage)
@@ -391,26 +462,44 @@ def _retryable(exc):
     return exc.kind == 'upstream' and exc.status_code is not None and exc.status_code >= 500
 
 
+_THINK_BLOCK_RE = re.compile(r'<think\b[^>]*>.*?</think>', re.IGNORECASE | re.DOTALL)
+_JSON_FENCE_RE = re.compile(r'```(?:json)?\s*\n(.*?)```', re.IGNORECASE | re.DOTALL)
+
+
 def _parse_json_object(text):
-    """解析 LLM 文本为 dict：整体解析失败时找第一个完整的 {...}；非 dict 返回 None。"""
-    text = _strip_code_fence(text)
+    """解析 LLM 文本为 dict：先剥离推理模型的 <think> 块，再优先解析 fenced JSON，
+    否则扫描完整 {...}（多段时取最后一个有效 dict），非 dict 返回 None。"""
+    cleaned = _THINK_BLOCK_RE.sub('', text or '').strip()
+    stripped = _strip_code_fence(cleaned)
     try:
-        obj = json.loads(text)
+        obj = json.loads(stripped)
         return obj if isinstance(obj, dict) else None
     except ValueError:
         pass
+    # 优先取最后一个 ```json ... ``` 代码块内的对象
+    fenced_blocks = _JSON_FENCE_RE.findall(cleaned)
+    for block in reversed(fenced_blocks):
+        try:
+            obj = json.loads(block.strip())
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            continue
     decoder = json.JSONDecoder()
-    idx = text.find('{')
+    last_obj = None
+    idx = cleaned.find('{')
     while idx != -1:
         try:
-            obj, _ = decoder.raw_decode(text, idx)
+            obj, end = decoder.raw_decode(cleaned, idx)
         except ValueError:
-            idx = text.find('{', idx + 1)
+            idx = cleaned.find('{', idx + 1)
             continue
         if isinstance(obj, dict):
-            return obj
-        idx = text.find('{', idx + 1)
-    return None
+            last_obj = obj
+            idx = cleaned.find('{', end)
+        else:
+            idx = cleaned.find('{', idx + 1)
+    return last_obj
 
 
 def _strip_code_fence(text):

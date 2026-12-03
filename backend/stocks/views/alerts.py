@@ -10,18 +10,37 @@ from ..models import Stock
 from ..serializers import AlertSerializer
 
 
+_MAX_READ_IDS = 500
+
+
+def _parse_positive_int(raw):
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if 0 < raw <= 2**63 - 1 else None
+    if isinstance(raw, str) and raw.strip().isdigit():
+        val = int(raw.strip())
+        return val if 0 < val <= 2**63 - 1 else None
+    return None
+
+
 def _alert_rule_error(stock_id, rule_type, threshold_raw):
     """校验创建提醒的入参；通过返回 None，否则返回错误消息。"""
     from decimal import Decimal, InvalidOperation
 
     from ..models import PriceAlert as _PA
 
-    if not stock_id:
+    if stock_id is None or stock_id == '':
         return '缺少 stock_id'
-    if not Stock.objects.filter(id=stock_id, is_active=True).exists():
+    parsed_id = _parse_positive_int(stock_id)
+    if parsed_id is None:
+        return 'stock_id 必须是正整数'
+    if not Stock.objects.filter(id=parsed_id, is_active=True).exists():
         return 'stock_id 不存在或未关注'
     if rule_type not in dict(_PA.RULE_CHOICES):
         return f'rule_type 不支持，可选：{", ".join(k for k, _ in _PA.RULE_CHOICES)}'
+    if isinstance(threshold_raw, bool):
+        return 'threshold 必须是数字'
     try:
         threshold = Decimal(str(threshold_raw))
     except (TypeError, InvalidOperation):
@@ -64,16 +83,21 @@ def alert_list(request):
         unread = AlertEvent.objects.filter(is_read=False).count()
         return Response({'unread_count': unread, 'items': AlertSerializer(alerts, many=True).data})
 
+    if not isinstance(request.data, dict):
+        return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
     stock_id = request.data.get('stock_id')
     rule_type = request.data.get('rule_type')
+    raw_note = request.data.get('note')
+    if raw_note is not None and not isinstance(raw_note, str):
+        return Response({'detail': 'note 必须是字符串'}, status=status.HTTP_400_BAD_REQUEST)
     error = _alert_rule_error(stock_id, rule_type, request.data.get('threshold'))
     if error:
         return Response({'detail': error}, status=status.HTTP_400_BAD_REQUEST)
     alert = PriceAlert.objects.create(
-        stock_id=stock_id,
+        stock_id=_parse_positive_int(stock_id),
         rule_type=rule_type,
         threshold=_normalize_threshold(rule_type, request.data.get('threshold')),
-        note=(request.data.get('note') or '').strip()[:100],
+        note=(raw_note or '').strip()[:100],
     )
     return Response(AlertSerializer(alert).data, status=status.HTTP_201_CREATED)
 
@@ -89,6 +113,9 @@ def alert_detail(request, pk):
     if request.method == 'DELETE':
         alert.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+    if not isinstance(request.data, dict):
+        return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
+    update_fields = []
     if 'is_active' in request.data:
         # 按 DRF 布尔口径解析（ALG-14）：bool("false") 是 True，旧实现会把停用请求当启用
         from rest_framework import serializers as drf_serializers
@@ -97,10 +124,15 @@ def alert_detail(request, pk):
             alert.is_active = drf_serializers.BooleanField().to_internal_value(request.data['is_active'])
         except drf_serializers.ValidationError:
             return Response({'detail': 'is_active 必须是布尔值'}, status=status.HTTP_400_BAD_REQUEST)
-        alert.save(update_fields=['is_active'])
+        update_fields.append('is_active')
     if 'note' in request.data:
-        alert.note = (request.data.get('note') or '').strip()[:100]
-        alert.save(update_fields=['note'])
+        raw_note = request.data.get('note')
+        if raw_note is not None and not isinstance(raw_note, str):
+            return Response({'detail': 'note 必须是字符串'}, status=status.HTTP_400_BAD_REQUEST)
+        alert.note = (raw_note or '').strip()[:100]
+        update_fields.append('note')
+    if update_fields:
+        alert.save(update_fields=update_fields)
     return Response(AlertSerializer(alert).data)
 
 
@@ -142,11 +174,21 @@ def alert_event_read(request):
     """标记已读：POST {ids: [..]} 或不传 ids 全部已读"""
     from ..models import AlertEvent
 
+    if not isinstance(request.data, dict):
+        return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
     ids = request.data.get('ids')
     qs = AlertEvent.objects.all()
     if ids is not None:
         if not isinstance(ids, list):
             return Response({'detail': 'ids 必须是数组'}, status=status.HTTP_400_BAD_REQUEST)
-        qs = qs.filter(id__in=ids)
+        if len(ids) > _MAX_READ_IDS:
+            return Response({'detail': f'ids 单次最多 {_MAX_READ_IDS} 条'}, status=status.HTTP_400_BAD_REQUEST)
+        parsed = []
+        for item in ids:
+            val = _parse_positive_int(item)
+            if val is None:
+                return Response({'detail': 'ids 元素必须是正整数'}, status=status.HTTP_400_BAD_REQUEST)
+            parsed.append(val)
+        qs = qs.filter(id__in=parsed)
     updated = qs.filter(is_read=False).update(is_read=True)
     return Response({'marked': updated})

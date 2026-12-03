@@ -23,7 +23,12 @@ def stock_group_list(request):
         # 列表查询用 annotate 算好活跃股票数（PERF-08：旧实现每组一次 count()）
         return list_response(request, StockGroupSerializer(groups, many=True).data)
 
-    name = (request.data.get('name') or '').strip()
+    if not isinstance(request.data, dict):
+        return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
+    raw_name = request.data.get('name')
+    if raw_name is not None and not isinstance(raw_name, str):
+        return Response({'detail': '分组名称必须是字符串'}, status=status.HTTP_400_BAD_REQUEST)
+    name = (raw_name or '').strip()
     if not name or len(name) > 50:
         return Response({'detail': '分组名称必填且不超过 50 字'}, status=status.HTTP_400_BAD_REQUEST)
     if StockGroup.objects.filter(name=name).exists():
@@ -47,19 +52,29 @@ def stock_group_detail(request, pk):
     if request.method == 'DELETE':
         group.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+    if not isinstance(request.data, dict):
+        return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
     name = request.data.get('name')
     if name is not None:
-        name = str(name).strip()
+        if not isinstance(name, str):
+            return Response({'detail': '分组名称必须是字符串'}, status=status.HTTP_400_BAD_REQUEST)
+        name = name.strip()
         if not name or len(name) > 50:
             return Response({'detail': '分组名称不能为空且不超过 50 字'}, status=status.HTTP_400_BAD_REQUEST)
         if StockGroup.objects.filter(name=name).exclude(id=group.id).exists():
             return Response({'detail': f'分组「{name}」已存在'}, status=status.HTTP_409_CONFLICT)
         group.name = name
     if 'order' in request.data:
+        raw_order = request.data['order']
+        if isinstance(raw_order, bool):
+            return Response({'detail': 'order 必须是整数'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            group.order = int(request.data['order'])
+            order_val = int(raw_order)
         except (TypeError, ValueError):
             return Response({'detail': 'order 必须是整数'}, status=status.HTTP_400_BAD_REQUEST)
+        if not (-2147483648 <= order_val <= 2147483647):
+            return Response({'detail': 'order 超出整数范围'}, status=status.HTTP_400_BAD_REQUEST)
+        group.order = order_val
     try:
         with transaction.atomic():
             group.save()

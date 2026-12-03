@@ -122,15 +122,35 @@ def _message(alert, price, desc='现价'):
 
 
 def push_message(title, desp):
-    """可选外发推送（Server酱兼容，POST {title, desp}）；未配置或失败都静默。"""
-    url = getattr(settings, 'STOCKTRACE_PUSH_URL', '') or ''
+    """可选外发推送（Server酱兼容，POST {title, desp}）；未配置或失败都静默。
+
+    安全约束：仅放行 https（DEBUG 允许 http）、禁用 30x 重定向、日志不打印含 SendKey 的异常原文。
+    """
+    from urllib.parse import urlsplit
+
+    url = (getattr(settings, 'STOCKTRACE_PUSH_URL', '') or '').strip()
     if not url or not desp:
         return False
+    parsed = urlsplit(url)
+    allowed_schemes = ('https', 'http') if getattr(settings, 'DEBUG', False) else ('https',)
+    if parsed.scheme.lower() not in allowed_schemes or not parsed.hostname:
+        logger.warning("推送跳过：STOCKTRACE_PUSH_URL 协议不合规（仅允许 %s）", '/'.join(allowed_schemes))
+        return False
     try:
-        requests.post(url, json={'title': title, 'desp': desp}, timeout=5).raise_for_status()
+        resp = requests.post(
+            url, json={'title': title, 'desp': desp}, timeout=5, allow_redirects=False,
+        )
+        if isinstance(resp.status_code, int) and 300 <= resp.status_code < 400:
+            logger.warning("推送失败（拒绝重定向 %s，host=%s）", resp.status_code, parsed.hostname)
+            return False
+        resp.raise_for_status()
         return True
     except requests.RequestException as e:
-        logger.warning("推送失败（不影响主流程）: %s", e)
+        code = getattr(getattr(e, 'response', None), 'status_code', None)
+        logger.warning(
+            "推送失败（不影响主流程）: %s status=%s host=%s",
+            type(e).__name__, code, parsed.hostname,
+        )
         return False
 
 

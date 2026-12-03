@@ -54,6 +54,8 @@ class StockViewSet(viewsets.ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         """添加关注：如果股票已存在但被软删除，则恢复；创建/恢复后后台拉行情"""
+        if not isinstance(request.data, dict):
+            return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
         code = normalize_stock_code(request.data.get('code', ''))
         existing = Stock.objects.filter(code=code).first() if code else None
         if existing and not existing.is_active:
@@ -100,7 +102,7 @@ class StockViewSet(viewsets.ModelViewSet):
         """
         stock = self.get_object()
         full = parse_bool(request.query_params.get('full'))
-        if request.data and parse_bool(request.data.get('full')):
+        if isinstance(request.data, dict) and parse_bool(request.data.get('full')):
             full = True
         started, st = start_fetch_one(stock.id, light=not full)
         if not started:
@@ -134,7 +136,7 @@ class StockViewSet(viewsets.ModelViewSet):
         默认 light；?full=1 才拉更全分钟（仍按股串行）。
         """
         full = parse_bool(request.query_params.get('full'))
-        if request.data and parse_bool(request.data.get('full')):
+        if isinstance(request.data, dict) and parse_bool(request.data.get('full')):
             full = True
         started, st = start_fetch_all(light=not full)
         if not started:

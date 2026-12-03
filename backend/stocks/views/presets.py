@@ -34,7 +34,12 @@ def screener_preset_list(request):
             'created_at': preset.created_at,
         } for preset in presets], meta={'builtin_count': len(builtins)})
 
-    name = (request.data.get('name') or '').strip()
+    if not isinstance(request.data, dict):
+        return Response({'detail': '请求体必须是 JSON 对象'}, status=status.HTTP_400_BAD_REQUEST)
+    raw_name = request.data.get('name')
+    if raw_name is not None and not isinstance(raw_name, str):
+        return Response({'detail': '预设名称必须是字符串'}, status=status.HTTP_400_BAD_REQUEST)
+    name = (raw_name or '').strip()
     spec = request.data.get('spec')
     if not name or len(name) > 50:
         return Response({'detail': '预设名称必填且不超过 50 字'}, status=status.HTTP_400_BAD_REQUEST)

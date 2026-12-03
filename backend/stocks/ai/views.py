@@ -192,9 +192,12 @@ def _execute_llm(purpose, invoke, prepared, stock=None):
     """
     clients, call_log = prepared
     started = time.monotonic()
-    budget = float(getattr(settings, 'STOCKTRACE_LLM_TOTAL_TIMEOUT', 90)) / 3
+    total = float(getattr(settings, 'STOCKTRACE_LLM_TOTAL_TIMEOUT', 90))
+    deadline = started + total
+    budget = total / 3
     attempted = False
     for idx, client in enumerate(clients):
+        client._shared_deadline = deadline
         try:
             result, usage = invoke(client)
         except (LlmError, ValueError) as exc:
@@ -212,6 +215,8 @@ def _execute_llm(purpose, invoke, prepared, stock=None):
             # 意外异常也要回填占位，避免"进行中"流水一直挡住冷却
             finish_call(call_log, False, error=exc, provider=client.provider)
             raise
+        finally:
+            client._shared_deadline = None
         finish_call(call_log, True, usage=usage, provider=client.provider)
         return result, None
 
@@ -261,10 +266,15 @@ JOB_SCREENER_COMMENT = 'screener_comment'
 
 
 def _submit_job(purpose, kind, params, stock=None):
-    """预占额度后写入后台任务，返回 202 + job_id；服务商/额度问题直接返回 400/429。
+    """预占额度后写入后台任务，返回 202 + job_id；排队满/服务商/额度问题直接返回 429/400。
 
     params 只放可 JSON 序列化的值（提示词消息、股票 id）；任务可能由别的 worker 执行。
     """
+    if ai_jobs.active_count() >= ai_jobs.max_pending_jobs():
+        return Response(
+            {'detail': 'AI 后台任务队列已满，请稍后再试', 'error': 'busy'},
+            status=status.HTTP_429_TOO_MANY_REQUESTS,
+        )
     prepared, failed = _prepare_llm(purpose, stock=stock)
     if failed:
         return failed

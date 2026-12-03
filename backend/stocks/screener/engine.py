@@ -25,6 +25,7 @@ DSL 示例：
 最新一根就是 as_of 的股票参与筛选；停牌/拉取失败而停在更早日期的股票不再拿
 旧行情混进同一张榜，列入 excluded 并告知用户（见 run_screener_with_meta）。
 """
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
@@ -484,6 +485,14 @@ def _match(op: str, value: float | list | tuple, target: float) -> bool:
     raise ConditionError(f'不支持的操作符：{op}')
 
 
+MAX_CONDITIONS = 30
+MAX_LIMIT = 500
+
+
+def _is_finite_number(val: object) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val)
+
+
 def _validate(spec: object) -> None:
     if not isinstance(spec, dict):
         raise ConditionError('筛选条件必须是 JSON 对象')
@@ -493,6 +502,8 @@ def _validate(spec: object) -> None:
     conditions = spec.get('conditions')
     if not isinstance(conditions, list) or not conditions:
         raise ConditionError('conditions 必须是非空数组')
+    if len(conditions) > MAX_CONDITIONS:
+        raise ConditionError(f'conditions 最多 {MAX_CONDITIONS} 条')
     for cond in conditions:
         if not isinstance(cond, dict):
             raise ConditionError('每个条件必须是对象')
@@ -506,14 +517,28 @@ def _validate(spec: object) -> None:
             raise ConditionError(f'不支持的操作符：{op}，可选：{", ".join(sorted(OPS))}')
         if 'value' not in cond:
             raise ConditionError('条件缺少 value')
-        if op != 'between' and not isinstance(cond['value'], (int, float)):
-            raise ConditionError(f'{field} {op} 的 value 必须是数字')
-        if field in BOOL_FIELDS and op != 'between' \
-                and cond['value'] not in (0, 1):
-            raise ConditionError(f'{field} 是布尔字段，value 只能是 0 或 1')
+        val = cond['value']
+        if op == 'between':
+            if (not isinstance(val, (list, tuple)) or len(val) != 2
+                    or not _is_finite_number(val[0]) or not _is_finite_number(val[1])):
+                raise ConditionError(f'{field} between 的 value 必须是 [下限, 上限] 有限数字')
+            if float(val[0]) > float(val[1]):
+                raise ConditionError(f'{field} between 下限不能大于上限')
+        else:
+            if not _is_finite_number(val):
+                raise ConditionError(f'{field} {op} 的 value 必须是有限数字')
+            if field in BOOL_FIELDS and val not in (0, 1):
+                raise ConditionError(f'{field} 是布尔字段，value 只能是 0 或 1')
     order_by = spec.get('order_by')
     if order_by is not None and order_by not in FIELDS:
         raise ConditionError(f'排序字段不支持：{order_by}')
+    order_dir = spec.get('order_dir')
+    if order_dir is not None and order_dir not in ('asc', 'desc'):
+        raise ConditionError('order_dir 只能是 asc 或 desc')
+    limit = spec.get('limit')
+    if limit is not None:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not (1 <= limit <= MAX_LIMIT):
+            raise ConditionError(f'limit 必须是 1 到 {MAX_LIMIT} 的整数')
 
 
 def run_screener(spec: dict[str, Any]) -> list[dict[str, Any]]:
@@ -578,4 +603,9 @@ def run_screener_with_meta(spec: dict[str, Any]) -> tuple[list[dict[str, Any]], 
     if isinstance(limit, int) and limit > 0:
         rows = rows[:limit]
     as_of = meta['as_of']
-    return rows, {'as_of': as_of.isoformat() if as_of else None, 'excluded': meta['excluded']}
+    return rows, {
+        'as_of': as_of.isoformat() if as_of else None,
+        'excluded': meta['excluded'],
+        'valuation_mode': 'intraday_snapshot',
+        'valuation_note': '估值与换手率字段来自腾讯实时快照，盘中可能与已收盘日线（as_of）存在日期差',
+    }

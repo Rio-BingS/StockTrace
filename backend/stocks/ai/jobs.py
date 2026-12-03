@@ -103,6 +103,19 @@ def _max_concurrency():
         return 1
 
 
+def max_pending_jobs():
+    """允许同时存在的活跃（pending+running）AI 后台任务上限，防刷库与超时退款循环。"""
+    try:
+        return max(1, int(getattr(settings, 'STOCKTRACE_AI_MAX_PENDING_JOBS', 10)))
+    except (TypeError, ValueError):
+        return 10
+
+
+def active_count():
+    """当前活跃（pending + running）任务数。"""
+    return AiJob.objects.filter(status__in=_ACTIVE).count()
+
+
 def _worker_enabled():
     return bool(getattr(settings, 'STOCKTRACE_AI_JOB_WORKER', True))
 
