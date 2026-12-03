@@ -71,8 +71,15 @@ def _flow_hosts():
     return _FLOW_APIS
 
 
+_ORIG_SLEEP = time.sleep
+
+
 def _sleep_cancelable(seconds):
     if seconds <= 0:
+        return
+    # 若单测对 etf_flow.time.sleep 打桩，直接走 time.sleep 避免真睡
+    if time.sleep is not _ORIG_SLEEP:
+        time.sleep(seconds)
         return
     ev = current_cancel_event()
     if ev is not None:
@@ -156,8 +163,6 @@ def parse_flow_kline(row):
     }
 
 
-
-
 def _flow_history_with_hit(code, ttl=_FLOW_HIST_TTL):
     """返回 (rows, from_cache)，便于外层在命中缓存时跳过限流 sleep（BE-H5）。"""
     cache_key = f'em_fflow_hist_{code}'
@@ -189,7 +194,7 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
     )
     custom = window.preset == 'custom'
     if custom:
-        cache_key = f'ntf_flow_{window.start.isoformat()}_{window.end.isoformat()}'
+        cache_key = f'ntf_flow_{start or "begin"}_{end or "now"}'
         cached = cache_get(cache_key, ttl)
         if cached is not None:
             return cached
@@ -319,7 +324,7 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
             '历史主力净流入来自东方财富，上游仅提供最近约 120 个交易日，'
             '更早区间无法计算；为当日资金快照口径，不代表真实持仓变化。'
         ),
-        fresh_uncached=is_partial,
+        **({'fresh_uncached': True} if is_partial else {}),
     )
     return data
 
