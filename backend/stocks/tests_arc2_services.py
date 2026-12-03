@@ -211,5 +211,4 @@ class DailySummaryLocalDateTests(TestCase):
                 patch('stocks.jobs.fetch_minute_data'), \
                 patch('stocks.jobs.time.sleep'):
             jobs.fetch_daily_summary()
-        self.assertEqual(daily.call_args.kwargs,
-                         {'start_date': '20260905', 'end_date': '20260908'})
+        self.assertEqual(daily.call_args.kwargs, {'end_date': '20260908'})

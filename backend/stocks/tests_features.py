@@ -1388,7 +1388,10 @@ class SnapshotSelfCheckTests(TestCase):
             self._write(MarketDailySnapshot.KIND_INDUSTRY_FF, [{'name': 'A', 'net': 1.0}])
             self._write(MarketDailySnapshot.KIND_CONCEPT_FF, [{'name': 'B', 'net': 2.0}])
             self._write(MarketDailySnapshot.KIND_MARKET_FF, [{'date': '2026-09-07', 'main_net': 1.0}])
-            self._write(MarketDailySnapshot.KIND_ETF_SHARE, [{'code': '510300'}] * 150)
+            self._write(
+                MarketDailySnapshot.KIND_ETF_SHARE,
+                [{'code': '510300'}] * 80 + [{'code': '159915'}] * 70,
+            )
             missing = snapshots.verify_daily_snapshots()
         self.assertEqual(missing, [])
 

@@ -124,11 +124,11 @@ def fetch_daily_summary():
     stocks = Stock.objects.filter(is_active=True)
     for stock in stocks:
         try:
-            # 本地日期（DAT-18）；带少量重叠，防止昨日缺漏
+            # 本地日期（DAT-18）；省略 start_date 走 _daily_start_date（锚定库内最新日并重叠 5 天），
+            # 确保春节/国庆等 >3 天长假后首个交易日仍有历史重叠行以触发复权基准变化检测（BE-H2）
             today = timezone.localdate()
             today_str = today.strftime('%Y%m%d')
-            start = (today - timedelta(days=3)).strftime('%Y%m%d')
-            fetch_daily_data(stock, start_date=start, end_date=today_str)
+            fetch_daily_data(stock, end_date=today_str)
             fetch_minute_data(stock)
         except Exception as e:
             # 批量边界：单只失败不中断其余股票

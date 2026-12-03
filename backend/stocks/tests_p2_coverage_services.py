@@ -3,7 +3,7 @@
 只 mock 上游（akshare / baostock 函数）与 sleep，不 mock 被测函数本身。
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -442,9 +442,9 @@ class FetchOrchestrationTests(TestCase):
                 patch('stocks.jobs.fetch_daily_data') as daily, \
                 patch('stocks.jobs.fetch_minute_data') as minute:
             jobs.fetch_daily_summary()
-        start = datetime.strptime(daily.call_args.kwargs['start_date'], '%Y%m%d').date()
+        self.assertNotIn('start_date', daily.call_args.kwargs)
         end = datetime.strptime(daily.call_args.kwargs['end_date'], '%Y%m%d').date()
-        self.assertEqual(end - start, timedelta(days=3))
+        self.assertEqual(end, timezone.localdate())
         minute.assert_called_once()
 
 

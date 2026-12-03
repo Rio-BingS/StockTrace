@@ -53,7 +53,8 @@ def merge_market_ff_rows(by_secid):
         merged = {'date': date_str}
         for key in MARKET_FF_FLOW_KEYS:
             vals = [side[date_str].get(key) for side in sides]
-            merged[key] = None if all(v is None for v in vals) else round(sum(v or 0 for v in vals), 2)
+            # 任一市场缺失即置 None，不拿 0 替代单边冒充 sh+sz 合计
+            merged[key] = None if any(v is None for v in vals) else round(sum(vals), 2)
         merged.update({'src': MARKET_FF_SRC_FFLOW, 'unit': MARKET_FF_UNIT, 'scope': MARKET_FF_SCOPE})
         merged_rows[date_str] = merged
     return merged_rows
@@ -123,6 +124,45 @@ def _etf_items_on(items, trade_date):
     if dropped:
         logger.warning("etf_share 快照剔除 %s 行数据日期不是 %s 的 ETF", dropped, want)
     return kept
+
+
+def _merge_etf_share_rows(existing_rows, new_rows):
+    """按 code 合并当日已有 ETF 快照与本轮新拉取行（BE-H3）。
+
+    盘后多次调度中若东财偶发失败，仅上交所官方行（无深市、无市值/成交额）
+    不会覆盖已有深市行，也不会用 None 抹掉此前已落库的 market_cap/turnover。
+    """
+    merged = {}
+    for row in existing_rows or []:
+        code = row.get('code')
+        if code:
+            merged[code] = dict(row)
+    for row in new_rows or []:
+        code = row.get('code')
+        if not code:
+            continue
+        prev = merged.get(code)
+        if prev is None:
+            merged[code] = dict(row)
+            continue
+        updated = dict(prev)
+        if row.get('name'):
+            updated['name'] = row['name']
+        if row.get('share') is not None:
+            updated['share'] = row['share']
+        if row.get('market_cap') is not None:
+            updated['market_cap'] = row['market_cap']
+        if row.get('turnover') is not None:
+            updated['turnover'] = row['turnover']
+        merged[code] = updated
+    return list(merged.values())
+
+
+def _has_sh_and_sz_etfs(rows):
+    """沪深双市场 ETF 覆盖校验：沪市（5*）与深市（1*）均至少有 1 行。"""
+    has_sh = any(str(r.get('code', '')).startswith('5') for r in rows)
+    has_sz = any(str(r.get('code', '')).startswith('1') for r in rows)
+    return has_sh and has_sz
 
 
 def save_daily_snapshots(trade_date=None):
@@ -196,6 +236,12 @@ def save_daily_snapshots(trade_date=None):
         ]
         rows = _prefer_sse_share_rows(rows, trade_date)
         if rows:
+            existing_snap = MarketDailySnapshot.objects.filter(
+                kind=MarketDailySnapshot.KIND_ETF_SHARE,
+                trade_date=trade_date,
+            ).first()
+            if existing_snap and existing_snap.payload:
+                rows = _merge_etf_share_rows(existing_snap.payload, rows)
             MarketDailySnapshot.objects.update_or_create(
                 kind=MarketDailySnapshot.KIND_ETF_SHARE,
                 trade_date=trade_date,
@@ -256,11 +302,12 @@ def margin_snapshot_row(day, sh_row, sz_row):
     沪市单边冒充两市合计。total（融资融券余额）保留给其他展示用途。
     """
     sh_rz, sz_rz = sh_row.get('rz'), sz_row.get('rz')
+    sh_tot, sz_tot = sh_row.get('total'), sz_row.get('total')
     return {
         'date': day.isoformat(),
-        'total': round((sh_row.get('total') or 0.0) + (sz_row.get('total') or 0.0), 2),
-        'sh_total': sh_row.get('total'),
-        'sz_total': sz_row.get('total'),
+        'total': round(sh_tot + sz_tot, 2) if sh_tot is not None and sz_tot is not None else None,
+        'sh_total': sh_tot,
+        'sz_total': sz_tot,
         'rz': round(sh_rz + sz_rz, 2) if sh_rz is not None and sz_rz is not None else None,
         'sh_rz': sh_rz,
         'sz_rz': sz_rz,
@@ -347,7 +394,11 @@ def verify_daily_snapshots(trade_date=None):
     try:
         for kind, floor in min_rows.items():
             row = MarketDailySnapshot.objects.filter(kind=kind, trade_date=trade_date).first()
-            if row is None or len(row.payload or []) < floor:
+            payload = row.payload if row is not None else None
+            if not payload or len(payload) < floor:
+                missing.append(kind)
+            elif kind == MarketDailySnapshot.KIND_ETF_SHARE and not _has_sh_and_sz_etfs(payload):
+                # 仅沪市或仅深市视为退化快照（BE-H3）
                 missing.append(kind)
     except Exception:
         logger.warning("快照自检查库失败，跳过自检", exc_info=True)

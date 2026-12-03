@@ -184,7 +184,8 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
                 "收盘价与库内不一致（%s~%s），触发全量重拉",
                 source.name, stock.code, len(changed), changed[0], changed[-1]
             )
-            return fetch_daily_data(stock, end_date=end_date, full=True, sources=sources)
+            # 锁定触发检测的同一数据源做全量重拉，避免多源 qfq 口径微差导致源间抖动（BE-H2）
+            return fetch_daily_data(stock, end_date=end_date, full=True, sources=[source])
     # 同时查库获取该股票最早的日K记录之前的最后一条，作为 prev_close 兜底
     first_date = pd.to_datetime(df.iloc[0]['日期']).date() if len(df) > 0 else None
     db_prev_close = None
@@ -222,7 +223,7 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
             prev_close = prev_close_val
             if prev_close is not None:
                 change_diff = close_price - prev_close
-                change_pct = change_diff / prev_close * 100
+                change_pct = change_diff / prev_close * 100 if prev_close else None
             else:
                 change_diff = None
                 change_pct = None
