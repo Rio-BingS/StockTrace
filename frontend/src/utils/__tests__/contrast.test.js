@@ -4,8 +4,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const SRC = new URL('../../', import.meta.url).pathname
+const SRC = fileURLToPath(new URL('../../', import.meta.url))
 // 深色卡片常用底色
 const BACKGROUNDS = ['#16213e', '#111d34', '#1a2744']
 // 装饰性分隔线文字（"|"），不承载信息

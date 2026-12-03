@@ -532,7 +532,7 @@ class RuntimeVersionDeclTests(TestCase):
              'from django.conf import settings;print(settings.STATIC_ROOT)'],
             cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=60,
         )
-        self.assertEqual(out.stdout.strip(), '/srv/st-static', out.stderr[-500:])
+        self.assertEqual(Path(out.stdout.strip()), Path('/srv/st-static'), out.stderr[-500:])
 
 
 class AiAsyncJobTests(TestCase):

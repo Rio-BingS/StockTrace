@@ -54,7 +54,8 @@ class TaskLockTests(_TmpRunDirMixin, SimpleTestCase):
             a.release()
         self.assertTrue(b.acquire(timeout=0))
         b.release()
-        self.assertTrue((self.run_dir / 'task-t_excl.lock').exists())
+        if task_lock.fcntl is not None:
+            self.assertTrue((self.run_dir / 'task-t_excl.lock').exists())
 
     def test_release_from_other_thread(self):
         lock = TaskLock('t_xthread')
@@ -80,6 +81,8 @@ class TaskLockTests(_TmpRunDirMixin, SimpleTestCase):
         p.wait(5)
 
     def test_degrades_to_thread_lock_when_dir_unusable(self):
+        if task_lock.fcntl is None:
+            self.skipTest('平台无 fcntl')
         bad = self.run_dir / 'not_a_dir'
         bad.write_text('x')
         with override_settings(STOCKTRACE_RUN_DIR=bad), self.assertLogs('stocks.task_lock', level='WARNING'):

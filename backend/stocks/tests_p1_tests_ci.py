@@ -71,9 +71,10 @@ class NetworkGuardTests(SimpleTestCase):
         finally:
             cli.close()
             srv.close()
-        a, b = socket.socketpair(socket.AF_UNIX)
-        a.close()
-        b.close()
+        if hasattr(socket, 'AF_UNIX'):
+            a, b = socket.socketpair(socket.AF_UNIX)
+            a.close()
+            b.close()
         self.assertEqual(_guard.test_hits, [])
 
     def test_swallowed_attempt_still_fails_the_test(self):

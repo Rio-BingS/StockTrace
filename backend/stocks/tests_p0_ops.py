@@ -169,6 +169,7 @@ class SchedulerConfigTests(SimpleTestCase):
             self.assertFalse(sch._should_start_scheduler())
 
     def test_lock_path_configurable(self):
+        import sys
         from unittest import mock
 
         from stocks import scheduler as sch
@@ -180,9 +181,15 @@ class SchedulerConfigTests(SimpleTestCase):
             self.assertTrue(sch._acquire_lock())
             try:
                 self.assertTrue(lock.exists())
-                self.assertEqual(lock.read_text().strip(), str(os.getpid()))
+                if sys.platform == 'win32':
+                    # Windows msvcrt.locking 排他锁定首字节，同进程另开句柄读会 PermissionError
+                    sch._lock_fh.seek(0)
+                    self.assertEqual(sch._lock_fh.read().strip(), str(os.getpid()))
+                else:
+                    self.assertEqual(lock.read_text().strip(), str(os.getpid()))
             finally:
                 sch._release_lock()
+            self.assertEqual(lock.read_text().strip(), str(os.getpid()))
 
 
 class RunForeverTests(SimpleTestCase):

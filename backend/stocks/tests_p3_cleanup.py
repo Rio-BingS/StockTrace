@@ -118,13 +118,15 @@ class SchedulerLoggingTests(SimpleTestCase):
         self.assertIn('调度文件锁获取失败', cm.output[0])
 
     def test_release_close_failure_logged(self):
+        import sys
         from unittest.mock import MagicMock
 
         from stocks import scheduler as sch
 
         fh = MagicMock()
         fh.close.side_effect = OSError('io')
-        with patch.object(sch, '_lock_fh', fh), patch('fcntl.flock'), \
+        unlock_target = 'msvcrt.locking' if sys.platform == 'win32' else 'fcntl.flock'
+        with patch.object(sch, '_lock_fh', fh), patch(unlock_target), \
                 self.assertLogs('stocks.scheduler', level='DEBUG') as cm:
             sch._release_lock()
             self.assertIsNone(sch._lock_fh)
