@@ -7,6 +7,7 @@ import { aiJobPhaseText, runAiJob } from '../utils/aiJob.js'
 import { formatPct, formatNum, formatRate, pctClass } from '../utils/format.js'
 import { formatAmount } from '../utils/marketFormat.js'
 import { errorMessage } from '../utils/errorMessage.js'
+import { createRequestGuard } from '../utils/requestGuard.js'
 import { confirmDialog } from '../stores/feedback.js'
 import {
   buildConditions,
@@ -15,7 +16,7 @@ import {
   newCondition,
 } from '../utils/screenerConditions.js'
 import { BOOL_FIELDS, ORDER_OPTIONS } from '../constants/screenerFields.js'
-import { extraColumnsFor, fmtCell } from '../utils/screenerColumns.js'
+import { cellClass, extraColumnsFor, fmtCell } from '../utils/screenerColumns.js'
 import { pickScreenerMeta } from '../utils/screenerMeta.js'
 import ScreenerConditionList from '../components/ScreenerConditionList.vue'
 import ScreenerResultMeta from '../components/ScreenerResultMeta.vue'
@@ -51,6 +52,7 @@ const COMMENT_MAX_ROWS = 50
 // AI 请求保护（AIX-05）：新请求取消旧请求并丢弃迟到响应；显示已等待秒数，可取消
 const aiTask = createAiTask()
 const commentTask = createAiTask()
+const manualGuard = createRequestGuard()
 const aiElapsed = ref(0)
 const commentElapsed = ref(0)
 // 后台任务阶段（P3：翻译/点评走后台排队）：queued 时按钮显示「已排队（前面 N 个）」
@@ -83,6 +85,7 @@ function cancelComment() {
   stopTicker(commentElapsed)
 }
 onBeforeUnmount(() => {
+  manualGuard.abort()
   cancelAi()
   cancelComment()
 })
@@ -200,23 +203,28 @@ async function runManual() {
     errorMsg.value = '请先补全标红的条件'
     return
   }
+  const req = manualGuard.next()
   manualLoading.value = true
   try {
-    const res = await aiApi.screener(spec)
+    const res = await aiApi.screener(spec, { signal: req.signal })
+    if (!req.isLatest()) return
     results.value = res.data.results
     resultCount.value = res.data.count
     resultMeta.value = pickScreenerMeta(res.data)
     appliedConditions.value = spec
     resultDisclaimer.value = ''
   } catch (e) {
+    if (!req.isLatest() || isCanceled(e)) return
     errorMsg.value = errorMessage(e, '筛选失败')
   } finally {
-    manualLoading.value = false
+    if (req.isLatest()) manualLoading.value = false
   }
 }
 
 async function runAi() {
   if (!query.value.trim()) return
+  manualGuard.abort()
+  manualLoading.value = false
   cancelComment()
   const { signal, isCurrent } = aiTask.start()
   errorMsg.value = ''
@@ -428,11 +436,7 @@ function goDetail(row) {
               <td :class="pctClass(r.change_pct)">{{ formatPct(r.change_pct) }}</td>
               <td>{{ formatNum(r.close_price) }}</td>
               <td>{{ formatRate(r.high_low_pct) }}</td>
-              <td
-                v-for="col in extraColumns"
-                :key="col.key"
-                :class="pctClass(col.bool ? null : r[col.key])"
-              >
+              <td v-for="col in extraColumns" :key="col.key" :class="cellClass(r, col)">
                 {{ fmtCell(r, col) }}
               </td>
               <td>{{ formatAmount(r.turnover) }}</td>

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { formatPct } from '../utils/format.js'
+import { formatRate } from '../utils/format.js'
 import { buildInsights, metricWidth } from '../utils/sectorFlow.js'
 
 const props = defineProps({
@@ -28,23 +28,25 @@ const insights = computed(() => buildInsights(props.summary, props.divergenceCou
   <section class="strength-panel">
     <div class="strength-item">
       <div class="strength-heading">
-        <span>轮动广度</span><strong>{{ formatPct(summary.breadth_pct) }}</strong>
+        <span>轮动广度</span><strong>{{ formatRate(summary.breadth_pct) }}</strong>
       </div>
       <div class="meter">
         <i class="breadth-meter" :style="{ width: metricWidth(summary.breadth_pct) }"></i>
       </div>
       <p>
         {{
-          Number(summary.breadth_pct) >= 50
-            ? '净流入板块占多数，市场扩散度较高。'
-            : '净流出板块占多数，市场扩散度偏弱。'
+          summary.breadth_pct == null
+            ? '当前暂无广度样本。'
+            : Number(summary.breadth_pct) >= 50
+              ? '净流入板块占多数，市场扩散度较高。'
+              : '净流出板块占多数，市场扩散度偏弱。'
         }}
       </p>
     </div>
     <div class="strength-item">
       <div class="strength-heading">
         <span>拥挤程度</span
-        ><strong>{{ formatPct(summary.top_three_inflow_concentration_pct) }}</strong>
+        ><strong>{{ formatRate(summary.top_three_inflow_concentration_pct) }}</strong>
       </div>
       <div class="meter">
         <i
@@ -54,9 +56,11 @@ const insights = computed(() => buildInsights(props.summary, props.divergenceCou
       </div>
       <p>
         {{
-          Number(summary.top_three_inflow_concentration_pct) >= 65
-            ? '流入集中于少数主线，注意拥挤风险。'
-            : '主线集中度适中，资金分布相对均衡。'
+          summary.top_three_inflow_concentration_pct == null
+            ? '当前暂无集中度样本。'
+            : Number(summary.top_three_inflow_concentration_pct) >= 65
+              ? '流入集中于少数主线，注意拥挤风险。'
+              : '主线集中度适中，资金分布相对均衡。'
         }}
       </p>
     </div>

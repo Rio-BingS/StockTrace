@@ -258,8 +258,8 @@ export const aiApi = {
   },
 
   // 结构化条件选股（不调 LLM，快速）
-  screener(spec) {
-    return api.post('/screener/', spec, { timeout: 30000 })
+  screener(spec, { signal } = {}) {
+    return api.post('/screener/', spec, { timeout: 30000, signal })
   },
 
   // 自然语言选股：LLM 翻译成条件后执行

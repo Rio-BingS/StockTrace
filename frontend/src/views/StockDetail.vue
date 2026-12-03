@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { stockApi, marketApi } from '../api/stocks.js'
 import {
@@ -13,6 +13,8 @@ import {
 import { formatAmount } from '../utils/marketFormat.js'
 import { quoteForDate } from '../utils/intraday.js'
 import { pageTitle } from '../utils/routerHelpers.js'
+import { errorMessage, isCanceled } from '../utils/errorMessage.js'
+import { createRequestGuard } from '../utils/requestGuard.js'
 import KlineChart from '../components/KlineChart.vue'
 import IntradayChart from '../components/IntradayChart.vue'
 import AiAnalysisPanel from '../components/AiAnalysisPanel.vue'
@@ -26,6 +28,7 @@ const dailyData = ref([])
 const latestQuote = ref(null)
 const minuteData = ref([])
 const loading = ref(false)
+const loadError = ref('')
 const margin = ref(null)
 const days = ref(30)
 
@@ -33,16 +36,22 @@ const days = ref(30)
 const intradayDate = ref('')
 const intradayQuote = ref(null)
 
+const pageGuard = createRequestGuard()
+const dailyGuard = createRequestGuard()
+const minuteGuard = createRequestGuard()
+const marginGuard = createRequestGuard()
+
 async function loadMargin() {
   margin.value = null
   const c = code.value
   if (!c) return
+  const req = marginGuard.next()
   try {
-    const data = (await marketApi.getStockMargin(c)).data
+    const data = (await marketApi.getStockMargin(c, { signal: req.signal })).data
     // 切换股票后旧请求晚到时丢弃
-    if (code.value === c) margin.value = data
+    if (req.isLatest() && code.value === c) margin.value = data
   } catch (e) {
-    console.error(e)
+    if (!isCanceled(e)) console.error(e)
   }
 }
 
@@ -50,34 +59,47 @@ function listOf(res) {
   return res.data.results || res.data
 }
 
-// 每次整页加载递增；切换股票后旧请求晚到时丢弃
-let loadSeq = 0
-
 async function loadData() {
-  const seq = ++loadSeq
+  const req = pageGuard.next()
+  dailyGuard.abort()
+  minuteGuard.abort()
   const id = stockId.value
   loading.value = true
+  loadError.value = ''
   try {
     // 股票信息、日线、最新行情互不依赖，并行请求；单个失败不拖垮其它区块（FEF-14）
     const [infoRes, dailyRes, latestRes] = await Promise.allSettled([
-      stockInfo.value ? Promise.resolve(null) : stockApi.get(id),
-      stockApi.getDaily(id, { days: days.value }),
-      stockApi.getDailyLatest(id),
+      stockInfo.value ? Promise.resolve(null) : stockApi.get(id, { signal: req.signal }),
+      stockApi.getDaily(id, { days: days.value }, { signal: req.signal }),
+      stockApi.getDailyLatest(id, { signal: req.signal }),
     ])
-    if (seq !== loadSeq) return
+    if (!req.isLatest()) return
 
+    const errs = []
     if (infoRes.status === 'fulfilled') {
       if (infoRes.value) {
         stockInfo.value = infoRes.value.data
         if (stockInfo.value) code.value = stockInfo.value.code
       }
-    } else {
+    } else if (!isCanceled(infoRes.reason)) {
       console.error('加载股票信息失败', infoRes.reason)
+      errs.push(errorMessage(infoRes.reason, '加载股票信息失败'))
     }
-    if (dailyRes.status === 'fulfilled') dailyData.value = listOf(dailyRes.value)
-    else console.error('加载日线数据失败', dailyRes.reason)
-    if (latestRes.status === 'fulfilled') latestQuote.value = latestRes.value.data
-    else console.error('加载最新行情失败', latestRes.reason)
+    if (dailyRes.status === 'fulfilled') {
+      dailyData.value = listOf(dailyRes.value)
+    } else if (!isCanceled(dailyRes.reason)) {
+      console.error('加载日线数据失败', dailyRes.reason)
+      errs.push(errorMessage(dailyRes.reason, '加载日线数据失败'))
+    }
+    if (latestRes.status === 'fulfilled') {
+      latestQuote.value = latestRes.value.data
+    } else if (!isCanceled(latestRes.reason)) {
+      console.error('加载最新行情失败', latestRes.reason)
+      errs.push(errorMessage(latestRes.reason, '加载最新行情失败'))
+    }
+    if (errs.length && !dailyData.value.length && !latestQuote.value) {
+      loadError.value = errs[0]
+    }
 
     // 默认加载当日走势
     if (latestQuote.value?.trade_date) {
@@ -88,22 +110,23 @@ async function loadData() {
       intradayQuote.value = null
     }
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (req.isLatest()) loading.value = false
   }
 }
 
-// 切换显示天数只重拉日线，保留用户在 K 线上选中的分时日期（FEF-14）
+// 切换显示天数只重拉日线，保留用户在 K 线上选中的分时日期（FEF-14 / FE-H5）
 async function loadDaily() {
   const id = stockId.value
-  const seq = loadSeq
+  const req = dailyGuard.next()
   try {
-    const res = await stockApi.getDaily(id, { days: days.value })
-    if (seq !== loadSeq || id !== stockId.value) return
+    const res = await stockApi.getDaily(id, { days: days.value }, { signal: req.signal })
+    if (!req.isLatest() || id !== stockId.value) return
     dailyData.value = listOf(res)
     if (intradayDate.value) {
       intradayQuote.value = quoteForDate(dailyData.value, latestQuote.value, intradayDate.value)
     }
   } catch (e) {
+    if (!req.isLatest() || isCanceled(e)) return
     console.error('加载日线数据失败', e)
   }
 }
@@ -116,13 +139,17 @@ async function showIntraday(date) {
 }
 
 async function loadMinuteData(date) {
+  const id = stockId.value
+  const req = minuteGuard.next()
   try {
-    const id = stockId.value
-    const res = await stockApi.getMinutes(id, { date })
+    const res = await stockApi.getMinutes(id, { date }, { signal: req.signal })
     // 连续点击不同日期 / 切换股票时，只保留最后一次请求的结果
-    if (id !== stockId.value || date !== intradayDate.value) return
+    if (!req.isLatest() || id !== stockId.value || date !== intradayDate.value) return
     minuteData.value = listOf(res)
   } catch (e) {
+    if (!req.isLatest() || isCanceled(e) || id !== stockId.value || date !== intradayDate.value) {
+      return
+    }
     console.error('加载分钟数据失败', e)
     minuteData.value = []
   }
@@ -143,11 +170,19 @@ function resetAndLoad() {
   minuteData.value = []
   intradayDate.value = ''
   intradayQuote.value = null
+  loadError.value = ''
   loadData()
 }
 
 onMounted(() => {
   loadData()
+})
+
+onUnmounted(() => {
+  pageGuard.abort()
+  dailyGuard.abort()
+  minuteGuard.abort()
+  marginGuard.abort()
 })
 
 watch(stockId, () => {
@@ -174,6 +209,8 @@ watch(latestQuote, (q) => {
       <h1 v-if="latestQuote">{{ latestQuote.code }} {{ latestQuote.name }}</h1>
       <h1 v-else>{{ code }}</h1>
     </div>
+
+    <div v-if="loadError" class="load-error" role="alert">{{ loadError }}</div>
 
     <!-- 数据摘要 -->
     <div class="quote-summary" v-if="latestQuote">

@@ -30,7 +30,8 @@ export function rowTitle(row) {
 }
 
 export function netToneLabel(netTotal) {
-  const value = Number(netTotal || 0)
+  if (netTotal == null || Number.isNaN(Number(netTotal))) return '暂无数据'
+  const value = Number(netTotal)
   if (value > 0) return '净流入'
   if (value < 0) return '净流出'
   return '资金平衡'

@@ -10,18 +10,21 @@ const props = defineProps({
   data: { type: Object, default: null },
 })
 
-const periodLabel = computed(() =>
-  props.period === '5d' ? '5日累计' : props.period === '10d' ? '10日累计' : '当日',
-)
+const PERIOD_LABELS = { day: '当日', '5d': '5日累计', '10d': '10日累计', '20d': '20日累计' }
+const periodLabel = computed(() => PERIOD_LABELS[props.period] || '当日')
 
 const summary = computed(() => props.data?.summary || {})
 const inflowRows = computed(() => (props.data?.inflow_top || []).slice(0, 5))
 const outflowRows = computed(() => (props.data?.outflow_top || []).slice(0, 5))
 const inflowTotal = computed(() =>
-  inflowRows.value.reduce((sum, row) => sum + Number(row.net || 0), 0),
+  inflowRows.value.length
+    ? inflowRows.value.reduce((sum, row) => sum + Number(row.net || 0), 0)
+    : null,
 )
 const outflowTotal = computed(() =>
-  outflowRows.value.reduce((sum, row) => sum + Number(row.net || 0), 0),
+  outflowRows.value.length
+    ? outflowRows.value.reduce((sum, row) => sum + Number(row.net || 0), 0)
+    : null,
 )
 const netTone = computed(() => netToneLabel(summary.value.net_total))
 
@@ -44,6 +47,9 @@ function barWidth(row, side) {
     </div>
 
     <div v-if="loading && !data" class="flow-loading">正在加载板块资金...</div>
+    <div v-else-if="!outflowRows.length && !inflowRows.length" class="flow-loading">
+      暂无资金流向数据
+    </div>
     <div v-else class="flow-stage">
       <svg class="flow-lines" viewBox="0 0 1200 360" preserveAspectRatio="none" aria-hidden="true">
         <path
@@ -118,9 +124,6 @@ function barWidth(row, side) {
             <strong class="flow-value up">{{ signedAmount(row.net) }}</strong>
           </div>
         </div>
-      </div>
-      <div v-if="!outflowRows.length && !inflowRows.length" class="flow-empty">
-        暂无资金流向数据
       </div>
     </div>
 

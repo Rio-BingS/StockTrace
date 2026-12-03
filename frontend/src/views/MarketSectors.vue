@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarketSubNav from '../components/MarketSubNav.vue'
 import MarketDataStatus from '../components/MarketDataStatus.vue'
@@ -7,7 +7,7 @@ import PeriodPicker from '../components/PeriodPicker.vue'
 import SectorFlowStage from '../components/SectorFlowStage.vue'
 import SectorInsights from '../components/SectorInsights.vue'
 import { marketApi } from '../api/stocks.js'
-import { formatDateTime, formatPct, pctClass } from '../utils/format.js'
+import { formatDateTime, formatPct, formatRate, pctClass } from '../utils/format.js'
 import { formatAmount } from '../utils/marketFormat.js'
 import { signedAmount } from '../utils/sectorFlow.js'
 import { errorMessage, isCanceled } from '../utils/errorMessage.js'
@@ -132,6 +132,10 @@ function sortMark(field) {
 }
 
 onMounted(() => load())
+onDeactivated(() => {
+  guard.abort()
+  loading.value = false
+})
 onUnmounted(() => guard.abort())
 </script>
 
@@ -217,11 +221,11 @@ onUnmounted(() => guard.abort())
         ><strong>{{ summary.inflow_count ?? '-' }} / {{ summary.outflow_count ?? '-' }}</strong>
       </div>
       <div>
-        <span>资金广度</span><strong>{{ formatPct(summary.breadth_pct) }}</strong>
+        <span>资金广度</span><strong>{{ formatRate(summary.breadth_pct) }}</strong>
       </div>
       <div>
         <span>前三集中度</span
-        ><strong>{{ formatPct(summary.top_three_inflow_concentration_pct) }}</strong>
+        ><strong>{{ formatRate(summary.top_three_inflow_concentration_pct) }}</strong>
       </div>
     </section>
 

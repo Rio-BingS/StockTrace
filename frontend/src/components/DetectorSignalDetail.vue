@@ -1,14 +1,15 @@
 <script setup>
 // 信号详情：落库的维度判定快照 + 各微变维度近 20 日曲线（详情请求时按最新序列重算）。
 // 曲线与判定快照分离：快照是信号当日的事实（不可变），曲线是活数据（能看到信号之后怎么走）。
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent, MarkLineComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { detectorApi } from '../api/stocks.js'
-import { errorMessage } from '../utils/errorMessage.js'
+import { errorMessage, isCanceled } from '../utils/errorMessage.js'
+import { createRequestGuard } from '../utils/requestGuard.js'
 import { SEVERITY_LABEL, STATUS_LABEL, dirText } from '../constants/labels.js'
 import { axisLabel, tooltip } from '../charts/theme.js'
 import { fmtFixed } from '../utils/number.js'
@@ -86,20 +87,27 @@ const dimCharts = computed(() =>
   dims.value.map((dim) => ({ dim, option: chartOption(dim) })).filter((c) => c.option),
 )
 
+const detailGuard = createRequestGuard()
+
 async function load() {
+  const req = detailGuard.next()
   loading.value = true
   error.value = ''
   try {
-    detail.value = (await detectorApi.getSignalDetail(props.signalId)).data
+    const res = await detectorApi.getSignalDetail(props.signalId, { signal: req.signal })
+    if (req.isLatest()) detail.value = res.data
   } catch (e) {
-    error.value = errorMessage(e, '加载信号详情失败')
+    if (req.isLatest() && !isCanceled(e)) {
+      error.value = errorMessage(e, '加载信号详情失败')
+    }
   } finally {
-    loading.value = false
+    if (req.isLatest()) loading.value = false
   }
 }
 
 watch(() => props.signalId, load)
 onMounted(load)
+onUnmounted(() => detailGuard.abort())
 </script>
 
 <template>

@@ -129,25 +129,30 @@ const loadDashboard = createSerialRunner(doLoadDashboard)
 const burstRefresh = createBurstScheduler(loadDashboard, [3000, 8000, 15000])
 let fetchMsgTimer = null
 
+let unmounted = false
+
 function stopPoll() {
   if (pollTimer) {
-    clearInterval(pollTimer)
+    clearTimeout(pollTimer)
     pollTimer = null
   }
 }
 
 async function pollFetchStatus() {
+  stopPoll()
+  if (unmounted) return
   try {
     const res = await stockApi.fetchStatus()
+    if (unmounted) return
     const st = res.data
     if (st.running) {
       fetchLoading.value = true
       fetchMessage.value =
         st.task === 'all' ? '正在拉取全部股票...' : `正在拉取 ${st.code || ''}...`
+      pollTimer = setTimeout(pollFetchStatus, 3000)
       return
     }
     // 任务已结束
-    stopPoll()
     fetchLoading.value = false
     if (st.last_status === 'error') {
       fetchMessage.value = st.last_error || '拉取失败'
@@ -163,7 +168,9 @@ async function pollFetchStatus() {
     }
     await loadDashboard()
   } catch (e) {
+    if (unmounted) return
     console.error('查询拉取状态失败', e)
+    pollTimer = setTimeout(pollFetchStatus, 3000)
   }
 }
 
@@ -172,15 +179,11 @@ async function fetchAllData() {
   fetchMessage.value = '启动拉取...'
   try {
     await stockApi.fetchAll()
-    stopPoll()
-    pollTimer = setInterval(pollFetchStatus, 3000)
     await pollFetchStatus()
   } catch (e) {
     fetchLoading.value = false
     if (e.response?.status === 409) {
       fetchMessage.value = '已有拉取任务在执行'
-      stopPoll()
-      pollTimer = setInterval(pollFetchStatus, 3000)
       await pollFetchStatus()
     } else {
       fetchMessage.value = errorMessage(e, '启动拉取失败')
@@ -224,6 +227,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  unmounted = true
   stopPoll()
   burstRefresh.cancel()
   if (fetchMsgTimer) clearTimeout(fetchMsgTimer)

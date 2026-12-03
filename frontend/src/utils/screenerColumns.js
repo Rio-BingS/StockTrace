@@ -3,7 +3,7 @@
  * 附加列 = 条件与排序里用到、且固定列没展示的指标。
  */
 import { BOOL_FIELDS, FIELDS } from '../constants/screenerFields.js'
-import { formatNum, formatPct, formatRate } from './format.js'
+import { formatNum, formatPct, formatRate, pctClass } from './format.js'
 import { formatAmount, formatVolume } from './marketFormat.js'
 
 export const FIXED_COLS = new Set(['change_pct', 'close_price', 'high_low_pct', 'turnover'])
@@ -37,6 +37,14 @@ const PCT_FIELDS = new Set([
   'pct_60d',
   'pct_from_high_20d',
 ])
+
+// 有方向的指标才按红涨绿跌着色；估值/换手/价格/RSI/KDJ 等非方向指标不着色（FE-H4）
+const SIGNED_FIELDS = new Set([...PCT_FIELDS, 'macd_dif', 'macd_dea', 'macd_hist'])
+
+export function cellClass(row, col) {
+  if (!col || col.bool || !SIGNED_FIELDS.has(col.key)) return ''
+  return pctClass(row[col.key])
+}
 
 export function fmtCell(row, col) {
   const v = row[col.key]

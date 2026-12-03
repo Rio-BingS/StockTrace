@@ -1,8 +1,9 @@
 <script setup>
-import { ref } from 'vue'
+import { onUnmounted, ref } from 'vue'
 import { alertApi } from '../api/stocks.js'
 import { formatDateTime } from '../utils/format.js'
-import { errorMessage } from '../utils/errorMessage.js'
+import { errorMessage, isCanceled } from '../utils/errorMessage.js'
+import { createRequestGuard } from '../utils/requestGuard.js'
 import { usePolling } from '../composables/usePolling.js'
 import { confirmDialog } from '../stores/feedback.js'
 
@@ -27,20 +28,27 @@ const RULE_OPTIONS = [
   { value: 'daily_pct_below', label: '日跌幅达到 %（填正数）' },
 ]
 
+const loadGuard = createRequestGuard()
+
 async function load() {
+  const req = loadGuard.next()
   try {
     const [rulesRes, eventsRes] = await Promise.all([
-      alertApi.list(),
-      alertApi.events(expanded.value ? {} : { unread: 1 }),
+      alertApi.list({ signal: req.signal }),
+      alertApi.events(expanded.value ? {} : { unread: 1 }, { signal: req.signal }),
     ])
+    if (!req.isLatest()) return
     rules.value = rulesRes.data.items
     unreadCount.value = rulesRes.data.unread_count
     events.value = eventsRes.data
     errorMsg.value = ''
   } catch (e) {
+    if (!req.isLatest() || isCanceled(e)) return
     errorMsg.value = errorMessage(e, '加载提醒数据失败')
   }
 }
+
+onUnmounted(() => loadGuard.abort())
 
 async function addRule() {
   const f = form.value
@@ -185,7 +193,7 @@ usePolling(load, { interval: 60000 })
         </tbody>
       </table>
     </div>
-    <p v-else class="empty-hint">
+    <p v-else-if="!errorMsg" class="empty-hint">
       还没有提醒规则。添加后，盘中每 5 分钟和收盘汇总会自动评估，触发记录会显示在这里。
     </p>
 
