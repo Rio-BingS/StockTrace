@@ -418,8 +418,11 @@ def run_scan(trade_date=None, calendar=None):
         message_parts.append('板块快照缺失，本轮无板块对象')
 
     _warm_review_sources()
+    # 只读复盘计算（含 160 日快照反序列化与可能的新浪指数/基准 HTTP 请求）放到写事务之外，
+    # 避免持有 SQLite 排他写锁期间阻塞 Gunicorn 写请求（DET-H7）
+    prepared_outcomes, review_note = review.prepare_pending_reviews(trade_date, **cal_kwargs)
 
-    # ---- 落库：信号 → 清理失效行 → 回看与调参 → run 行，同一事务（ALG-08）----
+    # ---- 落库：信号 → 清理失效行 → 回看落库与调参 → run 行，同一事务（ALG-08 / DET-H7）----
     with transaction.atomic():
         for target_key, signal_data, dim_results in collected:
             try:
@@ -439,8 +442,9 @@ def run_scan(trade_date=None, calendar=None):
         if cleared_count:
             message_parts.append(f'重跑清除当日失效信号 {cleared_count} 条')
 
-        review_summary = review.review_pending(
-            trade_date, {c['key']: c for c in configs}, **cal_kwargs,
+        review_summary = review.apply_prepared_reviews(
+            trade_date, {c['key']: c for c in configs}, prepared_outcomes,
+            note=review_note, **cal_kwargs,
         )
         adjustments = review_summary.pop('adjustments', [])
         review_summary.pop('tune_stats', None)
@@ -449,8 +453,7 @@ def run_scan(trade_date=None, calendar=None):
             message_parts.append(note)
 
         run, created = DetectorRun.objects.select_for_update().get_or_create(trade_date=trade_date)
-        # 回看结果与调参流水是「当日累计」：重跑时已回看的行不会再被回看，
-        # 覆盖写会把第一次的审计记录冲成空值
+        # 回看结果与调参流水是「当日累计」：重跑时按 dim 去重合并，与 DetectorTuneLog 保持一致（DET-H7）
         prev_adjustments = [] if created else list(run.adjustments or [])
         prev_reviewed = 0 if created else run.reviewed_count
         prev_hits = 0 if created else run.hit_count
@@ -459,7 +462,11 @@ def run_scan(trade_date=None, calendar=None):
         run.hit_rate = (
             round(run.hit_count / run.reviewed_count, 3) if run.reviewed_count else None
         )
-        run.adjustments = prev_adjustments + adjustments
+        merged_adj = {a['dim']: a for a in prev_adjustments if isinstance(a, dict) and 'dim' in a}
+        for entry in adjustments:
+            if isinstance(entry, dict) and 'dim' in entry:
+                merged_adj[entry['dim']] = entry
+        run.adjustments = list(merged_adj.values())
         # 基线/超额/独立样本数按判定日从库里重算（#7），重跑不会重复累加
         for field, value in review.review_stats(trade_date).items():
             setattr(run, field, value)

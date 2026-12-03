@@ -249,9 +249,9 @@ class AutoTuneTests(TestCase):
 
     @override_settings(DETECTOR_AUTO_TUNE=True)
     def test_samples_accumulate_across_days(self):
-        self.seed._seed_days('6103', self.HIT_MOVES)  # 信号日 T−10, T−12, …, T−28
-        # 较早的扫描日只能回看到最早的 3 个：样本不足，不调
-        early = review.review_pending(_TODAY - timedelta(days=19), _configs())
+        self.seed._seed_days('6103', self.HIT_MOVES)  # 信号日 T−10, T−15, …, T−55（非重叠 5 日块）
+        # 较早的扫描日只能回看到最早的 3 个（T-45/T-50/T-55）：样本不足，不调
+        early = review.review_pending(_TODAY - timedelta(days=40), _configs())
         self.assertEqual(early['reviewed'], 3)
         self.assertEqual(early['adjustments'], [])
         # 今天回看其余 7 个，调参样本 = 跨日累计的 10 个
@@ -276,7 +276,7 @@ class AutoTuneTests(TestCase):
         n = entry['samples']
         eff = entry['excess'] * n / (n + review.TUNE_PRIOR_N)
         cfg = DetectorDimConfig.objects.get(key='vol_ratio_slope')
-        expected_w = round(min(max(math.exp(review.WEIGHT_GAIN * eff), 0.5), 2.0), 3)
+        expected_w = round(min(max(math.exp(review.WEIGHT_GAIN * eff), review.WEIGHT_BOUNDS[0]), review.WEIGHT_BOUNDS[1]), 3)
         self.assertEqual(cfg.weight, expected_w)
         expected_np = round(min(max(0.8 - 0.5 * eff, 0.6), 0.95), 3)
         self.assertEqual(cfg.params['noise_pct'], expected_np)
@@ -306,7 +306,7 @@ class AutoTuneTests(TestCase):
                                  'weight': 1.0, 'available': True, 'note': ''}}
         for i in range(review.MIN_ADJ_SAMPLES):
             code = f'6107{i:02d}'
-            base_date = _TODAY - timedelta(days=10 + 2 * i)
+            base_date = _TODAY - timedelta(days=10 + review.REVIEW_LOOKBACK * i)
             self.seed._make_stock_with_moves(code, self.HIT_MOVES, base_date=base_date)
             self.seed._make_signal(code, base_date, dims=dims)
         summary = review.review_pending(_TODAY, _configs())
@@ -450,7 +450,7 @@ class SegmentHeadAndAttributionTests(TestCase):
         # 状态回看让首个信号日即 cycles=4：旧口径 cycles == 2 会把整段漏掉
         for i in range(review.MIN_ADJ_SAMPLES):
             code = f'6201{i:02d}'
-            base_date = _TODAY - timedelta(days=10 + 2 * i)
+            base_date = _TODAY - timedelta(days=10 + review.REVIEW_LOOKBACK * i)
             self.seed._make_stock_with_moves(code, self.HIT_MOVES, base_date=base_date)
             self.seed._make_signal(code, base_date, dims=self._dims(), cycles=4)
         review.review_pending(_TODAY, _configs())

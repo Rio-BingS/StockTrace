@@ -167,15 +167,23 @@ def rank_ic(values, rets):
     return {'ic': ic, 'n': int(len(s)), 't': t}
 
 
-def group_metrics(trig, dircol, pools, by):
-    """按 by 列分组的简表（不做重采样，只给解析式基线）。"""
+def group_metrics(trig, dircol, pools, by, pool_df=None):
+    """按 by 列分组的简表（不做重采样，只给解析式基线）。
+
+    传入 pool_df 时按组切分对应的随机基线池，消除牛熊年份/市场状态 Beta 混淆（DET-H6）。
+    """
     out = {}
     if not len(trig) or by not in trig:
         return out
     for key, g in trig.groupby(by):
         if key == '' or key is None:
             continue
-        m = trigger_metrics(g, dircol, pools, n_resample=0)
+        group_pools = pools
+        if pool_df is not None and by in pool_df:
+            sub_pool = pool_df[pool_df[by] == key]
+            if len(sub_pool):
+                group_pools = Pools(sub_pool)
+        m = trigger_metrics(g, dircol, group_pools, n_resample=0)
         out[str(key)] = {k: m.get(k) for k in ('n', 'n_up', 'n_down', 'hit_rate', 'rand_baseline', 'rand_excess', 'z')}
         out[str(key)]['fwd20_mean'] = (m.get('fwd20') or {}).get('mean')
         out[str(key)]['fwd20_rand'] = (m.get('fwd20') or {}).get('rand_mean')
@@ -223,8 +231,8 @@ def summarize(rows, dims, n_resample=DEFAULT_RESAMPLES, seed=0):
                 'nogate': trigger_metrics(trig_all, dc, pools_all, n_resample, rng),
                 'ic_calm': {n: rank_ic(calm_sub[f'{k}_val'], calm_sub[f'x{n}']) for n in NS},
                 'ic_all': {n: rank_ic(sub[f'{k}_val'], sub[f'x{n}']) for n in NS},
-                'by_year': group_metrics(trig_calm, dc, pools_calm, 'year'),
-                'by_regime': group_metrics(trig_calm, dc, pools_calm, 'regime'),
+                'by_year': group_metrics(trig_calm, dc, pools_calm, 'year', pool_df=calm_df),
+                'by_regime': group_metrics(trig_calm, dc, pools_calm, 'regime', pool_df=calm_df),
             }
             notes = sub.loc[sub[f'{k}_av'] == 0, f'{k}_note'] if f'{k}_note' in sub else pd.Series(dtype=str)
             entry['top_unavailable'] = (notes.fillna('').str.replace(r'[\d.]+', '#', regex=True)
@@ -237,9 +245,10 @@ def summarize(rows, dims, n_resample=DEFAULT_RESAMPLES, seed=0):
         sig_out[kind] = {
             'all_signals': trigger_metrics(s, 'sig_dir', pools_calm, n_resample, rng),
             'active': trigger_metrics(s[s['cycles'] >= 2], 'sig_dir', pools_calm, n_resample, rng),
-            'segment_heads': trigger_metrics(s[s['cycles'] == 2], 'sig_dir', pools_calm, n_resample, rng),
-            'by_year': group_metrics(s, 'sig_dir', pools_calm, 'year'),
-            'by_regime': group_metrics(s, 'sig_dir', pools_calm, 'regime'),
+            # 与生产 review._segment_heads 口径对齐：按连续交易日取段首，不再漏掉 cycles>=3 起步的段（DET-H6）
+            'segment_heads': trigger_metrics(seg_heads(s[s['cycles'] >= 2], 'sig_dir'), 'sig_dir', pools_calm, n_resample, rng),
+            'by_year': group_metrics(s, 'sig_dir', pools_calm, 'year', pool_df=calm_df),
+            'by_regime': group_metrics(s, 'sig_dir', pools_calm, 'regime', pool_df=calm_df),
             'severity': s['severity'].fillna('').value_counts().to_dict() if len(s) else {},
         }
     # 多重比较：单维度平静触发的检验次数（维度 × 对象类型，不含 all 汇总）

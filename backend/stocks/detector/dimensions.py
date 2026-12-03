@@ -437,6 +437,52 @@ def load_margin_series(index_as_of, n=MARGIN_CONTEXT_DAYS):
     return items, margin_as_of
 
 
+def _align_price_items(items):
+    """把个股/指数 OHLCV 对齐到真实交易日轴，停牌/缺日填 None（DET-H4）。
+
+    只检查首末日之间缺失的工作日（A 股周末不交易），若交易日历确认某缺失工作日为
+    交易日，则在该位置插入 None 占位行，避免停牌/缺日把跨周 K 线拼成相邻日。
+    测试环境关闭市场日历且未打桩时跳过查日历，避免离线单测触网。
+    """
+    if len(items) < 2:
+        return items
+    try:
+        from django.conf import settings
+
+        from .. import trading_calendar
+
+        by_date = {it['date']: it for it in items}
+        first_d = _date.fromisoformat(items[0]['date'])
+        as_of = _date.fromisoformat(items[-1]['date'])
+        if as_of <= first_d:
+            return items
+        missing_weekdays = []
+        cur = first_d + timedelta(days=1)
+        while cur < as_of:
+            if cur.weekday() < 5 and cur.isoformat() not in by_date:
+                missing_weekdays.append(cur)
+            cur += timedelta(days=1)
+        if not missing_weekdays:
+            return items
+        is_patched = getattr(trading_calendar.is_trading_day, '__module__', '') != 'stocks.trading_calendar'
+        if not getattr(settings, 'STOCKTRACE_MARKET_CALENDAR_ENABLED', True) and not is_patched:
+            return items
+        gaps = []
+        for day in missing_weekdays:
+            if trading_calendar.is_trading_day(day) is True:
+                gaps.append(day.isoformat())
+        if not gaps:
+            return items
+        for ds in gaps:
+            by_date[ds] = {
+                'date': ds, 'open': None, 'high': None, 'low': None,
+                'close': None, 'volume': None, 'amount': None,
+            }
+        return [by_date[k] for k in sorted(by_date)]
+    except Exception:  # noqa: BLE001 日历/日期解析异常不阻断上下文构建
+        return items
+
+
 def build_index_context(code, name):
     """指数上下文：新浪日线 OHLCV（同一上游接口，见 market.indices）+ 融资余额快照序列。
 
@@ -447,7 +493,7 @@ def build_index_context(code, name):
     data = indices.fetch_index_daily_series(code, days=CONTEXT_BARS)
     if not data.get('available'):
         return None, data.get('message') or '指数日线不可用'
-    items = data['items']
+    items = _align_price_items(data['items'])
     if len(items) < MIN_PRICE_BARS:
         return None, f'指数日线仅 {len(items)} 根，历史不足'
 
@@ -482,7 +528,7 @@ def build_stock_context(stock):
     )[::-1]
     if len(rows) < MIN_PRICE_BARS:
         return None, f'日线仅 {len(rows)} 根，历史不足'
-    items = [
+    items = _align_price_items([
         {
             'date': r[0].isoformat(),
             'open': float(r[1]) if r[1] is not None else None,
@@ -493,16 +539,17 @@ def build_stock_context(stock):
             'amount': float(r[6]) if r[6] is not None else None,
         }
         for r in rows
-    ]
+    ])
     ctx = _price_ctx('stock', stock.code, stock.name, items)
     # 成交额（元）只用于识别量价基准断层（ALG-13），不参与其他维度
     ctx['amount'] = [it['amount'] for it in items]
     # 逐日流通股本（股）：换手率维度用真实换手率；None 表示股本数据缺失（ALG-13）
     history = _float_share_history(stock.code)
     ctx['float_shares'] = _shares_on(history, ctx['dates'])
+    ctx['listing_date'] = _listing_date(history)
     # 送转/新股校正后的量能序列（#15）：供平静闸门的 RVOL/量能 CV 与量比类维度接入
     ctx['volume_adj'], ctx['volume_basis'] = adjusted_volume_series(
-        ctx, listing_date=_listing_date(history),
+        ctx, listing_date=ctx['listing_date'],
     )
     return ctx, ''
 
@@ -537,46 +584,50 @@ def _listing_date(history):
     return first
 
 
-def adjusted_volume_series(ctx, listing_date=None, split_ratio=SPLIT_RATIO_DEFAULT):
-    """送转与新股校正后的量能序列（#15），返回 (series, basis)。
+def _apply_listing_mask(series, dates, listing_date):
+    """屏蔽新股上市初期前 NEW_LISTING_MASK_BARS 根量能（含 listing_date 略早于窗口首日的部分重叠）。"""
+    if listing_date is None or not dates:
+        return series, False
+    iso = listing_date.isoformat()
+    if dates[0] <= iso <= dates[-1]:
+        start = next(i for i, d in enumerate(dates) if d >= iso)
+        out = list(series)
+        for i in range(start, min(len(out), start + NEW_LISTING_MASK_BARS)):
+            out[i] = None
+        return out, True
+    if iso < dates[0]:
+        # 粗估上市日与窗口首日的交易日差（按 5/7 折算），覆盖刚上市不久即进入窗口的新股（DET-H5）
+        cal_days = (_date.fromisoformat(dates[0]) - listing_date).days
+        approx_bars = int(cal_days * 5 / 7)
+        remain = NEW_LISTING_MASK_BARS - approx_bars
+        if remain > 0:
+            out = list(series)
+            for i in range(0, min(len(out), remain)):
+                out[i] = None
+            return out, True
+    return series, False
 
-    为什么需要：日线是前复权价、成交量不复权，送转（如 10 转 10）后成交量
-    （股）整体上一个台阶，RVOL、量能 CV、量比斜率都会把股本扩大误读成放量；
-    新股上市初期的极端量能进入基期，会把「平静」基线整体抬高。
-    口径（按优先级）：
-    1. 'turnover'：个股有完整流通股本时用 成交量/当日流通股本（换手率）——送转、
-       定增、解禁前后都连续，且 RVOL/CV 这类比值与「量」口径等价；
-    2. 'split_adjusted'：股本缺失时用 _share_basis_break 找送转/配股断层，把断层前
-       的成交量乘以台阶比（断层前后 r=成交额/(量×价) 的中位数之比，即换算成新
-       股本口径），最多处理 3 个断层；
-    3. 'volume'：都不适用时原样返回成交量（指数、ETF、无断层个股）。
-    新股保护：listing_date 落在 ctx 窗口内时，上市日起 NEW_LISTING_MASK_BARS 根
-    量能置 None（基期窗口不齐就不算，与各维度的严格窗口纪律一致），basis 追加
-    '+listing_masked'。
-    接入方式：平静闸门/量比维度读 ctx.get('volume_adj') or ctx['volume'] 即可，
-    序列与 ctx['dates'] 等长对齐。
-    """
+
+def adjusted_volume_series(ctx, listing_date=None, split_ratio=SPLIT_RATIO_DEFAULT):
+    """送转与新股校正后的量能序列（#15 / DET-H5），返回 (series, basis)。"""
     volumes = list(ctx.get('volume') or [])
     basis = 'volume'
     if ctx.get('kind') == 'stock' and volumes:
         shares = ctx.get('float_shares')
+        # 尾部有效窗口（最近 ≤60 根）股本齐全即按逐日换手率计算，不因 240 天前单条缺股本丢弃全段（DET-H5）
+        tail_w = min(len(volumes), 60)
         if shares and len(shares) == len(volumes) and all(
-            s for v, s in zip(volumes, shares) if v is not None
+            s for v, s in zip(volumes[-tail_w:], shares[-tail_w:]) if v is not None
         ):
-            volumes = [v / s if v is not None else None for v, s in zip(volumes, shares)]
+            volumes = [v / s if v is not None and s else None for v, s in zip(volumes, shares)]
             basis = 'turnover'
         else:
             adjusted = _split_adjust_volumes(ctx, split_ratio)
             if adjusted is not None:
                 volumes, basis = adjusted, 'split_adjusted'
-    if listing_date is not None and ctx.get('dates'):
-        iso = listing_date.isoformat()
-        dates = ctx['dates']
-        if dates[0] <= iso <= dates[-1]:
-            start = next(i for i, d in enumerate(dates) if d >= iso)
-            for i in range(start, min(len(volumes), start + NEW_LISTING_MASK_BARS)):
-                volumes[i] = None
-            basis += '+listing_masked'
+    volumes, masked = _apply_listing_mask(volumes, ctx.get('dates') or [], listing_date)
+    if masked:
+        basis += '+listing_masked'
     return volumes, basis
 
 
@@ -978,8 +1029,23 @@ def _share_basis_break(ctx, lookback, ratio, k=3):
 
     for j in range(k, len(r) - k + 1):
         before, after = med(r[j - k:j]), med(r[j:j + k])
-        if before and after and max(before, after) / min(before, after) >= ratio:
-            return ctx['dates'][start + j]
+        if not (before and after):
+            continue
+        step = max(before, after) / min(before, after)
+        if step < ratio:
+            continue
+        # 区分高比例现金分红与真送转（DET-H5）：
+        # 大额现金分红会让 qfq_close 下调使 r=amount/(vol*qfq_close) 出现台阶，
+        # 但成交量不随股本变化同向放缩；真送转（10转N）在 r 下降的同时成交量同向跃升。
+        v_win = min(5, j, len(r) - j)
+        v_before = med(volumes[start + j - v_win:start + j])
+        v_after = med(volumes[start + j:start + j + v_win])
+        if v_before and v_after:
+            vol_ratio = (v_after / v_before) if before > after else (v_before / v_after)
+            min_vol_step = min(1.25, 1.0 + 0.5 * (step - 1.0))
+            if vol_ratio < min_vol_step:
+                continue
+        return ctx['dates'][start + j]
     return None
 
 
@@ -1042,20 +1108,24 @@ def eval_turnover_pct(ctx, params):
         return _unavailable('有效成交量样本不足')
     share_note = ''
     if ctx.get('kind') == 'stock':
-        broke = _share_basis_break(ctx, window, params.get('split_ratio', SPLIT_RATIO_DEFAULT))
+        split_ratio = params.get('split_ratio', SPLIT_RATIO_DEFAULT)
         turnover = _turnover_series(ctx, window)
         if turnover is not None:
+            broke = _share_basis_break(ctx, window, split_ratio)
             # 有股本数据：断层若能被股本变化解释（送转/配股），真实换手率照常可用；
             # 断层附近股本却没变，说明两份数据对不上，宁可暂停也不按错的口径投票
             if broke and not _share_changed_near(ctx, broke):
                 return _unavailable(f'{broke} 前后量价基准断层，但流通股本未见变动，数据不一致，换手率分位暂停')
             volumes = turnover
         else:
-            # 股本数据缺失：退回成交量分位。窗口内出现送转/配股时成交量整体抬升
-            # 一个台阶，分位会把股本扩大误读成关注度回升，维度暂停直到断层滚出窗口
+            # 股本数据缺失：退回成交量分位；检测范围覆盖分位窗 + 噪声窗，避免送转滚出 60 日后
+            # 仍留在 120 日噪声基线里拉高阈值（DET-H5）
+            noise_win = int(params.get('noise_window', NOISE_DEFAULTS['noise_window']) or 0)
+            broke = _share_basis_break(ctx, window + noise_win, split_ratio)
             if broke:
                 return _unavailable(f'{broke} 前后疑似送转/股本变动（量价基准断层），换手率分位暂停至滚出窗口')
             share_note = SHARE_DATA_MISSING_NOTE
+        volumes, _ = _apply_listing_mask(volumes, ctx.get('dates') or [], ctx.get('listing_date'))
 
     def pct_at(i):
         end = i + 1

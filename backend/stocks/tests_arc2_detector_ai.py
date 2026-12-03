@@ -35,7 +35,7 @@ class DetectorConstantsTests(SimpleTestCase):
             (constants.REVIEW_LOOKBACK, constants.HIT_SIGMA_K, constants.SIGMA_WINDOW, constants.HIT_PCT,
              constants.BASELINE_DAYS, constants.MIN_BASELINE_WINDOWS, constants.REVIEW_MAX_AGE_DAYS,
              constants.MIN_ADJ_SAMPLES, constants.WEIGHT_BOUNDS, constants.SEGMENT_HEAD_CYCLES),
-            (5, 1.0, 20, 1.5, 60, 20, 60, 10, (0.5, 2.0), 2),
+            (5, 1.0, 20, 1.5, 60, 20, 60, 10, (0.75, 2.0), 2),
         )
         # 复盘口径 v2 与自动调参（#5/#12）
         self.assertEqual(

@@ -22,7 +22,8 @@ from .tradedays import ListCalendar
 # 形态：漂移（每日 σ 的倍数，带符号）、窗口内波动缩放、成交量日增长率、窗口长度
 PATTERNS = {
     'accumulate_up': {'drift': 0.35, 'vol_scale': 0.6, 'volume_growth': 0.03, 'length': 10},
-    'distribute_down': {'drift': -0.35, 'vol_scale': 0.6, 'volume_growth': -0.02, 'length': 10},
+    # #4 规则下量能强度组只确认温和放量（吸筹与派发均伴随温和放量），负增长会主动屏蔽量能确认（DET-H6）
+    'distribute_down': {'drift': -0.35, 'vol_scale': 0.6, 'volume_growth': 0.03, 'length': 10},
 }
 SIGMA = 1.5          # 日收益标准差（%）
 BASE_VOLUME = 1e7

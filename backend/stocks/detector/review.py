@@ -160,24 +160,39 @@ def _offset(base_is_open):
     return 0 if base_is_open else 1
 
 
-def _baseline(bars, direction, thr, base_is_open):
-    """无条件基线：用信号日之前的历史，任意起点按同规则的兑现率。
+def _baseline(bars, direction, thr=None, base_is_open=True, calendar=None):
+    """无条件基线：用信号日之前的历史，任意起点按同规则的兑现率（DET-H1）。
 
     bars: 信号日 T 及之前的 [(date, open, close)] 升序（不含 T 之后，避免前视）。
-    起点 s 的基期与窗口按 _offset 与信号同口径，且必须完全落在 T 及之前。
+    起点 s 的基期与窗口按 _offset 与信号同口径，且必须完全落在 T 及之前：
+    - thr 为 None 时按各历史起点 s 自身截至 s 的局部 σ20 计算阈值 thr_s，消除
+      平静日 T 的低波阈值向前泄漏导致基线被系统性抬高的问题；
+    - 校验起点窗口日期连续性，跳过停牌/跨周缺口窗口。
     样本窗口不足返回 None。
     """
     off = _offset(base_is_open)
     n = len(bars)
     last_start = n - 1 - REVIEW_LOOKBACK - off
     first_start = max(0, last_start - BASELINE_DAYS + 1)
+    closes = [c for _d, _o, c in bars]
+    max_span_days = (REVIEW_LOOKBACK + off) * 3
     hits = total = 0
     for s in range(first_start, last_start + 1):
-        window = bars[s + 1 + off:s + 1 + off + REVIEW_LOOKBACK]
-        base = bars[s + 1][1] if base_is_open else bars[s + 1][2]
+        span = bars[s + 1:s + 1 + off + REVIEW_LOOKBACK]
+        if len(span) < REVIEW_LOOKBACK + off:
+            continue
+        if calendar is not None:
+            expected = _next_trading_days(bars[s][0], REVIEW_LOOKBACK + off, calendar=calendar)
+            if expected is None or [b[0] for b in span] != expected:
+                continue
+        elif (span[-1][0] - bars[s][0]).days > max_span_days:
+            continue
+        window = span[off:]
+        base = span[0][1] if base_is_open else span[0][2]
         if not base or any(c is None for _d, _o, c in window):
             continue
-        hit, _d, _m = _judge(base, [(d, c) for d, _o, c in window], direction, thr)
+        local_thr = thr if thr is not None else _threshold(_sigma(closes[:s + 1]))
+        hit, _d, _m = _judge(base, [(d, c) for d, _o, c in window], direction, local_thr)
         hits += hit
         total += 1
     if total < MIN_BASELINE_WINDOWS:
@@ -251,19 +266,26 @@ def _evaluate_bars(signal, before, after, base_is_open, bench=None, calendar=Non
     thr = _threshold(sigma)
     hit, hit_date, mfe = _judge(base, [(d, c) for d, _o, c in window], signal.direction, thr)
     fwd = (window[-1][2] / base - 1) * 100
-    if callable(bench):
-        bench = bench()
-    bench_ret = _bench_return(bench, span[0][0], window[-1][0], base_is_open)
+    # 基准标的（sh000300）自身不与自己做减法，避免产生 0.0% 自减超额稀释均线（DET-H6）
+    is_self_bench = getattr(signal, 'target_code', None) == BENCHMARK_CODE
+    if is_self_bench:
+        bench_ret = None
+    else:
+        if callable(bench):
+            bench = bench()
+        bench_ret = _bench_return(bench, span[0][0], window[-1][0], base_is_open)
     return {
         'hit': hit, 'hit_date': hit_date, 'mfe': mfe, 'thr': thr,
-        'baseline': _baseline(before, signal.direction, thr, base_is_open),
+        # 局部无前视波动率阈值算基线（DET-H1）
+        'baseline': _baseline(before, signal.direction, thr=None, base_is_open=base_is_open,
+                              calendar=calendar),
         'fwd_return': fwd,
         'bench_return': bench_ret,
         'excess_return': (fwd - bench_ret) if bench_ret is not None else None,
     }
 
 
-def _stock_outcome(signal, cache):
+def _stock_outcome(signal, cache, calendar=None):
     from ..models import Stock
 
     stock = Stock.objects.filter(code=signal.target_code).first()
@@ -289,10 +311,10 @@ def _stock_outcome(signal, cache):
                 for d, o, c in rows]
 
     return _evaluate_bars(signal, conv(before), conv(after), base_is_open=True,
-                          bench=lambda: _benchmark_bars(cache))
+                          bench=lambda: _benchmark_bars(cache), calendar=calendar)
 
 
-def _index_outcome(signal, cache):
+def _index_outcome(signal, cache, calendar=None):
     from datetime import date as _date
 
     from ..market import indices
@@ -309,10 +331,10 @@ def _index_outcome(signal, cache):
     before = [b for b in bars if b[0] <= signal.trade_date]
     after = [b for b in bars if b[0] > signal.trade_date]
     return _evaluate_bars(signal, before, after, base_is_open=True,
-                          bench=lambda: _benchmark_bars(cache))
+                          bench=lambda: _benchmark_bars(cache), calendar=calendar)
 
 
-def _sector_outcome(signal, cache):
+def _sector_outcome(signal, cache, calendar=None):
     """板块：快照涨跌幅链式合成伪价格（基期任意），以 T+1 日收盘为基期（无开盘价）。"""
     key = ('sector', signal.target_kind)
     if key not in cache:
@@ -333,7 +355,7 @@ def _sector_outcome(signal, cache):
     before = [b for b in bars if b[0] <= signal.trade_date]
     after = [b for b in bars if b[0] > signal.trade_date]
     return _evaluate_bars(signal, before, after, base_is_open=False,
-                          bench=lambda: _benchmark_bars(cache))
+                          bench=lambda: _benchmark_bars(cache), calendar=calendar)
 
 
 def _recent_days(n, end_date, calendar=None):
@@ -350,17 +372,14 @@ def _recent_days(n, end_date, calendar=None):
     return None
 
 
-def review_pending(scan_date, configs, calendar=None):
-    """回看、统计并（开关开启时）调参。返回 summary（写进 DetectorRun）。
+def prepare_pending_reviews(scan_date, calendar=None):
+    """只读计算全部待回看信号的复盘结果（可安全放在 SQLite 写事务之外，DET-H7）。
 
-    只回看 status=active 的信号：watching（周期 1）从未满足「维持」，
-    不算一次真正的信号假设，不参与命中率统计，也不调参。
-    calendar：可注入交易日历（回看截止日计算用），缺省行为不变。
+    返回 (outcomes, note)：outcomes 为 [(sig, outcome_dict), ...]。
     """
     days = _recent_days(REVIEW_LOOKBACK + 1, scan_date, calendar)
     if days is None:
-        return {'reviewed': 0, 'hits': 0, 'hit_rate': None,
-                'note': '交易日历不可用，本轮跳过回看'}
+        return [], '交易日历不可用，本轮跳过回看'
     cutoff = days[0]
     pending = list(
         DetectorSignal.objects.filter(
@@ -370,24 +389,33 @@ def review_pending(scan_date, configs, calendar=None):
             trade_date__gte=scan_date - timedelta(days=REVIEW_MAX_AGE_DAYS),
         ).order_by('trade_date')
     )
+    outcomes = []
+    cache = {}
+    for sig in pending:
+        if sig.target_kind == 'stock':
+            outcome = _stock_outcome(sig, cache, calendar=calendar)
+        elif sig.target_kind == 'index':
+            outcome = _index_outcome(sig, cache, calendar=calendar)
+        else:
+            outcome = _sector_outcome(sig, cache, calendar=calendar)
+        if outcome is not None:
+            outcomes.append((sig, outcome))
+    return outcomes, None
+
+
+def apply_prepared_reviews(scan_date, configs, outcomes, note=None, calendar=None):
+    """把已算好的复盘结果落库并执行调参（纯 DB 写入，无网络/重型快照解析，DET-H7）。"""
+    if note:
+        return {'reviewed': 0, 'hits': 0, 'hit_rate': None, 'note': note}
 
     reviewed, hits = 0, 0
     baselines = []
-    cache = {}
-
-    for sig in pending:
-        if sig.target_kind == 'stock':
-            outcome = _stock_outcome(sig, cache)
-        elif sig.target_kind == 'index':
-            outcome = _index_outcome(sig, cache)
-        else:
-            outcome = _sector_outcome(sig, cache)
-        if outcome is None:
-            continue
+    now = timezone.now()
+    for sig, outcome in outcomes:
         hit = outcome['hit']
         sig.review_hit = hit
         sig.hit_date = outcome['hit_date'] if hit else None
-        sig.reviewed_at = timezone.now()
+        sig.reviewed_at = now
         sig.status = (
             DetectorSignal.STATUS_CONFIRMED if hit else DetectorSignal.STATUS_MISSED
         )
@@ -409,10 +437,8 @@ def review_pending(scan_date, configs, calendar=None):
         if outcome['baseline'] is not None:
             baselines.append(outcome['baseline'])
 
-    adjustments, tune_stats = [], []
-    if reviewed:
-        # 有新判定才重新评估（目标值只由窗口样本决定，没有新样本结论不变）
-        adjustments, tune_stats = tune_dims(scan_date, configs)
+    # 每日无条件评估 180 天滑窗调参（含旧样本自然出窗后的默认回退，防死锁，DET-H2）
+    adjustments, tune_stats = tune_dims(scan_date, configs, calendar=calendar)
 
     return {
         'reviewed': reviewed,
@@ -422,6 +448,17 @@ def review_pending(scan_date, configs, calendar=None):
         'adjustments': adjustments,
         'tune_stats': tune_stats,
     }
+
+
+def review_pending(scan_date, configs, calendar=None):
+    """回看、统计并（开关开启时）调参。返回 summary（写进 DetectorRun）。
+
+    只回看 status=active 的信号：watching（周期 1）从未满足「维持」，
+    不算一次真正的信号假设，不参与命中率统计，也不调参。
+    calendar：可注入交易日历，缺省走全局日历。
+    """
+    outcomes, note = prepare_pending_reviews(scan_date, calendar=calendar)
+    return apply_prepared_reviews(scan_date, configs, outcomes, note=note, calendar=calendar)
 
 
 def _round(value, digits):
@@ -526,17 +563,20 @@ def _prob_above(hits, n, p0):
     return 1.0 - _betainc(1.0 + hits, 1.0 + n - hits, min(max(p0, 0.0), 1.0))
 
 
-def _previous_trading_day(day, cache):
+def _previous_trading_day(day, cache, calendar=None):
     """day 之前最近一个交易日；交易日历给不出结论时返回 None（按进程内 cache 记忆）。"""
     if day not in cache:
         from .signals import _previous_trading_days
 
-        prev = _previous_trading_days(day, 1)
+        if calendar is not None:
+            prev = _previous_trading_days(day, 1, calendar=calendar)
+        else:
+            prev = _previous_trading_days(day, 1)
         cache[day] = prev[0] if prev else None
     return cache[day]
 
 
-def _segment_heads(rows, since):
+def _segment_heads(rows, since, calendar=None):
     """从已判定的 active 信号里挑出段首（见模块 docstring「样本跨日累计」）。
 
     段首 = 前一交易日该对象没有同向、cycles ≥ ACTIVE_MIN_CYCLES 的信号行（watching
@@ -553,7 +593,7 @@ def _segment_heads(rows, since):
     )
     cache, heads = {}, []
     for sig in rows:
-        prev = _previous_trading_day(sig.trade_date, cache)
+        prev = _previous_trading_day(sig.trade_date, cache, calendar=calendar)
         if prev is None:
             if sig.cycles == _SEGMENT_HEAD_CYCLES:
                 heads.append(sig)
@@ -572,8 +612,21 @@ def _attributed(dim, direction):
     return dim.get('direction') == direction
 
 
-def _dim_samples(scan_date):
-    """跨日累计的调参样本：{dim_key: [(簇命中率, 簇平均基线), ...]}，每簇一个样本。"""
+def _trading_gap_at_least(prev_day, cur_day, min_steps, calendar=None):
+    """判断 cur_day 是否至少落后 prev_day min_steps 个交易日（用于非重叠窗口抽稀，DET-H3）。"""
+    if cur_day <= prev_day:
+        return False
+    expected = (
+        _next_trading_days(prev_day, min_steps, calendar=calendar)
+        if calendar is not None else _next_trading_days(prev_day, min_steps)
+    )
+    if expected:
+        return cur_day >= expected[-1]
+    return (cur_day - prev_day).days >= min_steps
+
+
+def _dim_samples(scan_date, calendar=None):
+    """跨日累计的调参样本：{dim_key: [(簇命中率, 簇平均基线), ...]}，按非重叠 h 日块抽稀（DET-H3）。"""
     since = scan_date - timedelta(days=_tune_window_days())
     rows = DetectorSignal.objects.filter(
         review_version__gte=2,
@@ -585,7 +638,7 @@ def _dim_samples(scan_date):
     ).only('trade_date', 'direction', 'target_kind', 'target_code', 'cycles',
            'review_hit', 'review_baseline', 'dimensions')
     clusters = {}  # (dim, cluster_key) -> [hits, base_sum, count]
-    for sig in _segment_heads(rows, since):
+    for sig in _segment_heads(rows, since, calendar=calendar):
         ck = _cluster_key(sig)
         for key, dim in (sig.dimensions or {}).items():
             # 只有计票的维度算（每个计票维度都拿整条信号的结果，归因仍有混淆，
@@ -596,10 +649,46 @@ def _dim_samples(scan_date):
             acc[0] += 1 if sig.review_hit else 0
             acc[1] += sig.review_baseline
             acc[2] += 1
+
+    # 按 (dim_key, direction, group) 升序抽稀：相邻保留簇至少间隔 REVIEW_LOOKBACK 个交易日，
+    # 防止共享 80% 同一段 5 日前瞻收益的连续交易日被误当成独立样本（DET-H3）
+    by_stream = {}
+    for (key, (tdate, direction, group)), (h, b, c) in clusters.items():
+        by_stream.setdefault((key, direction, group), []).append((tdate, h / c, b / c))
+
     samples = {}
-    for (key, _ck), (h, b, c) in clusters.items():
-        samples.setdefault(key, []).append((h / c, b / c))
+    for (key, _direction, _group), entries in by_stream.items():
+        entries.sort(key=lambda x: x[0])
+        last_kept = None
+        for tdate, hr, br in entries:
+            if last_kept is None or _trading_gap_at_least(last_kept, tdate, REVIEW_LOOKBACK, calendar=calendar):
+                samples.setdefault(key, []).append((hr, br))
+                last_kept = tdate
     return samples
+
+
+def _paired_prob_above(pairs):
+    """基于配对差值 d_i = h_i - b_i 的单侧配对 t 检验 P(mean(d) > 0)（DET-H3）。
+
+    样本方差为 0（如全命中对常数基线）时退回 Beta 后验或 0.5，避免除零。
+    """
+    n = len(pairs)
+    diffs = [h - b for h, b in pairs]
+    mean_d = sum(diffs) / n
+    if n >= 2:
+        var_d = sum((d - mean_d) ** 2 for d in diffs) / (n - 1)
+        if var_d > 1e-12:
+            se = math.sqrt(var_d / n)
+            t_stat = mean_d / se
+            df = n - 1
+            # Student-t 单侧尾概率（复用纯 Python _betainc，不引入 scipy）
+            tail = 0.5 * _betainc(df / 2.0, 0.5, df / (df + t_stat * t_stat))
+            return (1.0 - tail) if t_stat >= 0 else tail
+    if abs(mean_d) <= 1e-12:
+        return 0.5
+    hits = sum(h for h, _b in pairs)
+    base = sum(b for _h, b in pairs) / n
+    return _prob_above(hits, n, base)
 
 
 def _dim_stat(key, pairs):
@@ -607,15 +696,15 @@ def _dim_stat(key, pairs):
     hits = sum(h for h, _b in pairs)
     base = sum(b for _h, b in pairs) / n
     rate = hits / n
-    prob = _prob_above(hits, n, base)
+    prob = _paired_prob_above(pairs)
     return {
         'dim': key, 'samples': n, 'hit_rate': round(rate, 3), 'baseline': round(base, 3),
         'excess': round(rate - base, 3), 'prob_above': round(prob, 4),
     }
 
 
-def tune_dims(scan_date, configs):
-    """跨日累计、按日聚类、显著性检验后计算各维度目标参数。
+def tune_dims(scan_date, configs, calendar=None):
+    """跨日累计、非重叠抽稀、配对显著性检验后计算各维度目标参数（DET-H2 / DET-H3）。
 
     返回 (adjustments, stats)：adjustments 为已生效（开关开启）的调整；stats 为
     每个有样本维度的统计（无论开关、无论是否显著，供 summary/日志）。
@@ -623,7 +712,8 @@ def tune_dims(scan_date, configs):
     apply = _auto_tune_enabled()
     source = DetectorTuneLog.SOURCE_AUTO if apply else DetectorTuneLog.SOURCE_DRY_RUN
     adjustments, stats = [], []
-    for key, pairs in sorted(_dim_samples(scan_date).items()):
+    samples_map = _dim_samples(scan_date, calendar=calendar)
+    for key, pairs in sorted(samples_map.items()):
         stat = _dim_stat(key, pairs)
         stats.append(stat)
         entry = _adjust_dim(key, stat, configs, apply=apply)

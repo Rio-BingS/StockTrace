@@ -405,10 +405,11 @@ class ReviewTests(TestCase):
         )
 
     def _seed_days(self, prefix, moves, history='down', n=review.MIN_ADJ_SAMPLES, same_day=False):
-        """n 个信号；same_day=False 时分布在 n 个不同交易日（n 个独立样本）。"""
+        """n 个信号；same_day=False 时按非重叠 REVIEW_LOOKBACK 步长分布在 n 个独立窗口。"""
+        step = review.REVIEW_LOOKBACK
         for i in range(n):
             code = f'{prefix}{i:02d}'
-            base_date = _TODAY - timedelta(days=10 if same_day else 10 + 2 * i)
+            base_date = _TODAY - timedelta(days=10 if same_day else 10 + step * i)
             self._make_stock_with_moves(code, moves, history=history, base_date=base_date)
             self._make_signal(code, base_date)
 
