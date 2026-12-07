@@ -145,10 +145,10 @@ onUnmounted(() => guard.abort())
     <header class="page-header">
       <div>
         <div class="title-row">
-          <h1>板块资金轮动</h1>
+          <h1 class="page-title">板块资金轮动</h1>
           <span class="live-badge">数据截至 {{ data?.meta?.data_as_of || '最近交易日' }}</span>
         </div>
-        <p>行业与概念板块的资金强弱、集中度和价流背离</p>
+        <p class="page-sub">行业与概念板块的资金强弱、集中度和价流背离</p>
       </div>
       <div class="header-meta">
         <span v-if="data?.updated_at">更新 {{ formatDateTime(data.updated_at) }}</span>
@@ -169,6 +169,7 @@ onUnmounted(() => guard.abort())
       <div class="segmented" aria-label="板块类型">
         <button
           type="button"
+          class="chip"
           :class="{ active: board === `industry` }"
           @click="switchBoard(`industry`)"
         >
@@ -176,6 +177,7 @@ onUnmounted(() => guard.abort())
         </button>
         <button
           type="button"
+          class="chip"
           :class="{ active: board === `concept` }"
           @click="switchBoard(`concept`)"
         >
@@ -206,7 +208,7 @@ onUnmounted(() => guard.abort())
       </div>
       <form class="search-form" @submit.prevent="load(true, { fromUser: true })">
         <input v-model.trim="q" aria-label="搜索板块或领涨股" placeholder="搜索板块或领涨股" />
-        <button type="submit">查询</button>
+        <button type="submit" class="btn btn-primary">查询</button>
       </form>
     </section>
 
@@ -300,16 +302,22 @@ onUnmounted(() => guard.abort())
             </tr>
           </tbody>
         </table>
-        <div v-if="!items.length && !loading" class="empty">暂无符合条件的板块</div>
+        <div v-if="!items.length && !loading" class="empty-state">暂无符合条件的板块</div>
       </div>
       <div class="pager">
         <span>第 {{ pagination.page }} / {{ pagination.total_pages }} 页</span>
         <div>
-          <button type="button" :disabled="pagination.page <= 1 || loading" @click="changePage(-1)">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :disabled="pagination.page <= 1 || loading"
+            @click="changePage(-1)"
+          >
             上一页
           </button>
           <button
             type="button"
+            class="btn btn-sm"
             :disabled="pagination.page >= pagination.total_pages || loading"
             @click="changePage(1)"
           >
@@ -324,15 +332,12 @@ onUnmounted(() => guard.abort())
 
 <style scoped>
 .page {
-  color: #e7edf4;
+  color: var(--text-primary);
 }
 
+/* 标题 + 右侧操作：沿用全局 .page-header / .page-title / .page-sub */
 .page-header {
-  display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 14px;
 }
 
 .title-row,
@@ -345,51 +350,21 @@ onUnmounted(() => guard.abort())
 }
 
 .title-row {
-  gap: 10px;
-}
-
-.page-header h1 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.page-header p {
-  margin: 4px 0 0;
-  color: #8592a2;
-  font-size: 13px;
+  gap: var(--space-3);
 }
 
 .live-badge {
-  border: 1px solid #2e4251;
-  border-radius: 4px;
-  color: #8fc6d6;
-  font-size: 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--accent);
+  font-size: var(--fs-xs);
   padding: 2px 7px;
 }
 
 .header-meta {
-  gap: 12px;
-  color: #85929f;
-  font-size: 12px;
-}
-
-button {
-  border: 1px solid #2b3947;
-  border-radius: 5px;
-  background: #121b24;
-  color: #9eabb8;
-  cursor: pointer;
-  font: inherit;
-}
-
-button:hover:not(:disabled) {
-  border-color: #497087;
-  color: #e9f2f7;
-}
-
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.38;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .icon-button {
@@ -398,7 +373,23 @@ button:disabled {
   height: 34px;
   padding: 0;
   place-items: center;
-  font-size: 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-md);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .spinning {
@@ -406,43 +397,35 @@ button:disabled {
 }
 
 .error-box {
-  margin-bottom: 12px;
-  border: 1px solid #6d3037;
-  border-radius: 6px;
-  background: #28171c;
-  color: #ff9ca4;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
   padding: 10px 12px;
 }
 
 .control-bar {
   display: grid;
   grid-template-columns: auto 1fr minmax(270px, 360px);
-  gap: 18px;
+  gap: var(--space-5);
   align-items: center;
-  margin-bottom: 10px;
-  border-top: 1px solid #26333e;
-  border-bottom: 1px solid #26333e;
+  margin-bottom: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
   padding: 10px 0;
 }
 
+/* 板块类型切换用全局 .chip（+.active），这里只保留尺寸 */
 .segmented,
-.period-tabs,
 .search-form {
   display: flex;
   gap: 5px;
 }
 
-.segmented button,
-.period-tabs button {
+.segmented button {
   min-height: 30px;
   padding: 5px 11px;
-}
-
-.segmented button.active,
-.period-tabs button.active {
-  border-color: #327495;
-  background: #163649;
-  color: #e9f7ff;
 }
 
 .search-form {
@@ -453,51 +436,48 @@ button:disabled {
 .search-form input {
   min-width: 0;
   flex: 1;
-  border: 1px solid #2b3947;
-  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   outline: none;
-  background: #0e161e;
-  color: #e8eef4;
+  background: var(--surface-input);
+  color: var(--text-primary);
   padding: 7px 10px;
 }
 
 .search-form input:focus {
-  border-color: #4680a0;
-}
-
-.search-form button {
-  padding: 6px 14px;
+  border-color: var(--accent);
 }
 
 .period-note {
   display: block;
   margin-top: 5px;
-  color: #86919d;
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .snapshot-note {
   margin: 10px 0;
   padding: 10px 14px;
-  border: 1px solid #4a3c1a;
-  border-radius: 6px;
-  background: #2a2413;
-  color: #d9b96a;
-  font-size: 13px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: var(--fs-sm);
 }
 
 .snapshot-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  margin-bottom: 10px;
-  border: 1px solid #26343f;
-  border-radius: 7px;
-  background: #101820;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-card);
 }
 
 .snapshot-strip > div {
   padding: 10px 14px;
-  border-right: 1px solid #26343f;
+  border-right: 1px solid var(--border-subtle);
 }
 
 .snapshot-strip > div:last-child {
@@ -505,28 +485,29 @@ button:disabled {
 }
 
 .snapshot-strip span {
-  color: #86929e;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .snapshot-strip strong {
   display: block;
   margin-top: 2px;
-  font-size: 15px;
+  font-size: var(--fs-md);
 }
 
 .divergences,
 .table-card {
-  margin-bottom: 10px;
-  border: 1px solid #26343f;
-  border-radius: 8px;
-  background: #0c141c;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-card);
 }
 
 .section-title h2,
 .table-title h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .divergences {
@@ -542,8 +523,8 @@ button:disabled {
 .section-title > span,
 .table-title span,
 .table-title small {
-  color: #85929c;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .divergence-list {
@@ -557,11 +538,11 @@ button:disabled {
   display: flex;
   gap: 6px;
   align-items: center;
-  border-left: 2px solid #4a6070;
-  background: #111b23;
-  color: #aab5be;
+  border-left: 2px solid var(--border-strong);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
   padding: 6px 9px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
 }
 
 .table-card {
@@ -570,12 +551,12 @@ button:disabled {
 
 .table-title {
   padding: 11px 13px;
-  border-bottom: 1px solid #25323c;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .table-title > div {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: baseline;
 }
 
@@ -587,15 +568,15 @@ button:disabled {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 th {
   position: sticky;
   z-index: 2;
   top: 0;
-  background: #101922;
-  color: #86929c;
+  background: var(--surface-inset);
+  color: var(--text-muted);
   font-weight: 500;
   text-align: right;
   white-space: nowrap;
@@ -604,7 +585,7 @@ th {
 th,
 td {
   padding: 9px 10px;
-  border-bottom: 1px solid #202c35;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 th:first-child,
@@ -617,46 +598,33 @@ th button {
   background: transparent;
   color: inherit;
   padding: 0;
+  font: inherit;
+  cursor: pointer;
 }
 
 td {
-  color: #aab4bd;
+  color: var(--text-secondary);
   text-align: right;
   white-space: nowrap;
 }
 
 tbody tr:hover {
-  background: #111e27;
+  background: var(--surface-2);
 }
 
 td.name {
-  color: #e1e8ed;
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.empty {
-  color: #86919a;
-  padding: 36px;
-  text-align: center;
-}
-
 .pager {
-  color: #86919a;
+  color: var(--text-muted);
   padding: 9px 12px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 .pager button {
   margin-left: 6px;
-  padding: 5px 10px;
-}
-
-.up {
-  color: #ec6c74;
-}
-
-.down {
-  color: #68c29f;
 }
 
 @keyframes spin {
@@ -688,10 +656,9 @@ td.name {
 
   .control-bar {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: var(--space-2);
   }
 
-  .period-tabs,
   .segmented {
     overflow-x: auto;
   }
@@ -709,7 +676,7 @@ td.name {
   }
 
   .snapshot-strip > div:nth-child(-n + 2) {
-    border-bottom: 1px solid #26343f;
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .table-wrap {

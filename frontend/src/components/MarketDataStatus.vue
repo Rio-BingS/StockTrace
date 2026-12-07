@@ -37,12 +37,12 @@ const cacheLabel = computed(
 
 <style scoped>
 .data-status {
-  border: 1px solid #243554;
-  background: #101b31;
-  border-radius: 8px;
-  padding: 9px 12px;
-  color: #8f9bb2;
-  font-size: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
+  padding: 9px var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .status-line {
   display: flex;
@@ -50,18 +50,18 @@ const cacheLabel = computed(
   gap: 6px 14px;
 }
 .badge {
-  color: #79c7ff;
+  color: var(--accent);
 }
 .stale {
-  border-color: #604a28;
-  background: #211b15;
+  border-color: rgba(255, 189, 107, 0.45);
+  background: var(--surface-inset);
 }
 .stale .badge {
-  color: #f0bd71;
+  color: var(--warn);
 }
 .unavailable {
-  border-color: #5f2834;
-  background: #2b151c;
+  border-color: var(--danger);
+  background: var(--danger-bg);
 }
 .unavailable .badge {
   color: var(--danger);

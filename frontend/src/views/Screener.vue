@@ -307,8 +307,8 @@ function goDetail(row) {
 <template>
   <div class="page">
     <div class="page-header">
-      <h1>条件选股</h1>
-      <p class="hint">
+      <h1 class="page-title">条件选股</h1>
+      <p class="page-sub">
         基于自选股池最新日线数据筛选；AI
         只负责把自然语言翻译成可复现的条件，数据全部来自真实落库行情。
       </p>
@@ -328,7 +328,7 @@ function goDetail(row) {
           placeholder="用自然语言描述选股条件，如：今日涨幅大于3%且成交额5亿以上，按涨幅从高到低"
           @keyup.enter="runAi"
         />
-        <button class="btn primary" :disabled="aiLoading || !query.trim()" @click="runAi">
+        <button class="btn btn-primary" :disabled="aiLoading || !query.trim()" @click="runAi">
           {{ aiLoading ? `${aiJobPhaseText(aiJob, 'AI 翻译中')}… ${aiElapsed} 秒` : 'AI 选股' }}
         </button>
         <button v-if="aiLoading" class="btn" @click="cancelAi">取消</button>
@@ -357,7 +357,7 @@ function goDetail(row) {
           <option value="asc">升序</option>
         </select>
         <button
-          class="btn primary"
+          class="btn btn-primary"
           :disabled="manualLoading || invalidCount > 0"
           :title="invalidCount ? `有 ${invalidCount} 个条件未填写完整` : ''"
           @click="runManual"
@@ -375,7 +375,7 @@ function goDetail(row) {
           </option>
         </select>
         <button
-          class="btn small"
+          class="btn btn-sm"
           :disabled="!selectedPreset || selectedPreset.startsWith('builtin:')"
           @click="deletePreset"
         >
@@ -387,7 +387,7 @@ function goDetail(row) {
           placeholder="当前条件存为预设（名称）"
           class="preset-name"
         />
-        <button class="btn small" @click="savePreset">保存预设</button>
+        <button class="btn btn-sm" @click="savePreset">保存预设</button>
       </div>
     </div>
 
@@ -442,8 +442,8 @@ function goDetail(row) {
               <td>{{ formatAmount(r.turnover) }}</td>
               <td>{{ r.trade_date }}</td>
               <td class="actions">
-                <button v-if="hasDetail(r)" class="btn small" @click="goDetail(r)">详情</button>
-                <button class="btn small" @click="addToWatchlist(r)">+自选</button>
+                <button v-if="hasDetail(r)" class="btn btn-sm" @click="goDetail(r)">详情</button>
+                <button class="btn btn-sm" @click="addToWatchlist(r)">+自选</button>
               </td>
             </tr>
           </tbody>
@@ -464,141 +464,101 @@ function goDetail(row) {
 
 <style scoped>
 .page {
-  padding: 20px 24px;
+  padding: var(--space-5) var(--space-6);
   max-width: 1100px;
   margin: 0 auto;
 }
-.page-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
+/* 页头只有「标题 + 说明」，保持上下堆叠（全局 .page-header 是左右两端对齐） */
+.page-header {
+  flex-direction: column;
+  align-items: flex-start;
 }
 .hint {
-  color: #909090;
-  font-size: 13px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
+/* 卡片容器用全局 .card，这里只管间距 */
 .card {
-  border: 1px solid #2a2a44;
-  border-radius: 8px;
-  padding: 14px 16px;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 .card h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-md);
 }
 .msg {
   padding: 10px 14px;
-  border-radius: 6px;
-  margin-bottom: 12px;
-  font-size: 14px;
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-base);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .msg.error {
-  background: #3a1a1f;
+  background: var(--danger-bg);
   color: var(--danger);
 }
 .msg.ok {
-  background: #1a3a2a;
-  color: #7ee2a8;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .ai-row {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .ai-input {
   flex: 1;
-  padding: 8px 12px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 14px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
 }
 .cond-preview {
   margin: 10px 0 0;
-  color: #8ab4f8;
-  font-size: 12px;
+  color: var(--accent);
+  font-size: var(--fs-xs);
   word-break: break-all;
 }
 .mono {
   font-family: monospace;
 }
-.manual-meta select {
-  padding: 6px 8px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 13px;
+.manual-meta select,
+.preset-row select,
+.preset-row input {
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 .cond-error {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .manual-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
-.manual-meta label {
-  font-size: 13px;
-  color: #aaa;
+.manual-meta label,
+.preset-row label {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
 }
 .preset-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid #2a2a44;
-}
-.preset-row label {
-  font-size: 13px;
-  color: #aaa;
-}
-.preset-row select,
-.preset-row input {
-  padding: 6px 8px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 13px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
 }
 .preset-row input.preset-name {
   min-width: 200px;
-}
-.btn {
-  padding: 6px 14px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: transparent;
-  color: #ccc;
-  cursor: pointer;
-  font-size: 13px;
-}
-.btn:hover:not(:disabled) {
-  background: #1a2744;
-  color: #fff;
-}
-.btn.primary {
-  background: var(--accent-strong);
-  border-color: var(--accent);
-  color: #fff;
-}
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent-strong-hover);
-}
-.btn.small {
-  padding: 4px 10px;
-  font-size: 12px;
-}
-.btn:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 .result-head {
   display: flex;
@@ -608,42 +568,48 @@ function goDetail(row) {
 .result-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 .result-table th,
 .result-table td {
   text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #2a2a44;
+  padding: var(--space-2) 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.result-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 .actions {
   white-space: nowrap;
 }
 .comment-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .comment {
   margin-top: 14px;
-  border-top: 1px solid #2a2a44;
+  border-top: 1px solid var(--border-subtle);
   padding-top: 10px;
 }
 .comment h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-base);
 }
 .comment-text {
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: 1.7;
-  color: #ddd;
+  color: var(--text-secondary);
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
 }
 .disclaimer {
   margin-top: 6px;
-  font-size: 12px;
-  color: #b8923a;
+  font-size: var(--fs-xs);
+  color: var(--warn);
 }
 </style>

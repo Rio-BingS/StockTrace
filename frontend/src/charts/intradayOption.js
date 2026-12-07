@@ -7,7 +7,16 @@ import { formatVolume } from '../utils/marketFormat.js'
 import { escapeHtml } from '../utils/escapeHtml.js'
 import { signedPctText as pctTextFrom } from '../utils/intraday.js'
 import { ACCENT, DOWN, UP, alpha, trendColor } from '../constants/colors.js'
-import { TOOLTIP_STYLE, AXIS_LABEL_COLOR, AXIS_LINE_COLOR, SPLIT_LINE_COLOR } from './theme.js'
+import {
+  TOOLTIP_STYLE,
+  AXIS_LABEL_COLOR,
+  AXIS_LINE_COLOR,
+  SPLIT_LINE_COLOR,
+  BORDER,
+  INTRADAY,
+  SURFACE,
+  TEXT,
+} from './theme.js'
 
 export function buildIntradayOption({ bars, prices, extrema, quote, base }) {
   if (!bars.length) return {}
@@ -83,13 +92,13 @@ export function buildIntradayOption({ bars, prices, extrema, quote, base }) {
     markPointData.push({
       coord: [currentIdx, prices[currentIdx]],
       name: `现价 ${prices[currentIdx].toFixed(2)}`,
-      itemStyle: { color: '#ffd700' },
+      itemStyle: { color: INTRADAY.current },
       symbolOffset: [0, '-60%'],
       label: {
         show: true,
         formatter: `现 ${prices[currentIdx].toFixed(2)}${curPct ? '\n' + curPct : ''}`,
         fontSize: 10,
-        color: '#ffd700',
+        color: INTRADAY.current,
       },
     })
   }
@@ -103,13 +112,13 @@ export function buildIntradayOption({ bars, prices, extrema, quote, base }) {
       name: `峰${i + 1}`,
       symbol: 'triangle',
       symbolSize: 10,
-      itemStyle: { color: '#ff9800' },
+      itemStyle: { color: INTRADAY.peak },
       symbolOffset: [0, '-100%'],
       label: {
         show: true,
         formatter: `${peak.price.toFixed(2)}${pct ? '\n' + pct : ''}`,
         fontSize: 9,
-        color: '#ff9800',
+        color: INTRADAY.peak,
       },
     })
   })
@@ -124,13 +133,13 @@ export function buildIntradayOption({ bars, prices, extrema, quote, base }) {
       symbol: 'triangle',
       symbolRotate: 180,
       symbolSize: 10,
-      itemStyle: { color: '#4fc3f7' },
+      itemStyle: { color: INTRADAY.valley },
       symbolOffset: [0, '100%'],
       label: {
         show: true,
         formatter: `${valley.price.toFixed(2)}${pct ? '\n' + pct : ''}`,
         fontSize: 9,
-        color: '#4fc3f7',
+        color: INTRADAY.valley,
       },
     })
   })
@@ -141,29 +150,37 @@ export function buildIntradayOption({ bars, prices, extrema, quote, base }) {
     markLineData.push({
       yAxis: basePrice,
       name: '昨收',
-      lineStyle: { color: '#ddd', type: 'solid', width: 1 },
-      label: { formatter: `昨收 ${basePrice.toFixed(2)}`, fontSize: 10, color: '#ddd' },
+      lineStyle: { color: TEXT.secondary, type: 'solid', width: 1 },
+      label: {
+        formatter: `昨收 ${basePrice.toFixed(2)}`,
+        fontSize: 10,
+        color: TEXT.secondary,
+      },
     })
   }
   if (openPrice != null) {
     markLineData.push({
       yAxis: openPrice,
       name: '开盘',
-      lineStyle: { color: '#aaa', type: 'dashed', width: 1 },
-      label: { formatter: `开盘 ${openPrice.toFixed(2)}`, fontSize: 10, color: '#aaa' },
+      lineStyle: { color: TEXT.muted, type: 'dashed', width: 1 },
+      label: { formatter: `开盘 ${openPrice.toFixed(2)}`, fontSize: 10, color: TEXT.muted },
     })
   }
   if (closePrice != null) {
     markLineData.push({
       yAxis: closePrice,
       name: '收盘',
-      lineStyle: { color: '#ffd700', type: 'dashed', width: 1 },
-      label: { formatter: `收盘 ${closePrice.toFixed(2)}`, fontSize: 10, color: '#ffd700' },
+      lineStyle: { color: INTRADAY.current, type: 'dashed', width: 1 },
+      label: {
+        formatter: `收盘 ${closePrice.toFixed(2)}`,
+        fontSize: 10,
+        color: INTRADAY.current,
+      },
     })
   }
 
   return {
-    backgroundColor: '#16213e',
+    backgroundColor: SURFACE.card,
     animation: false,
     tooltip: {
       trigger: 'axis',
@@ -213,7 +230,7 @@ export function buildIntradayOption({ bars, prices, extrema, quote, base }) {
         type: 'slider',
         bottom: '3%',
         height: 12,
-        borderColor: '#333',
+        borderColor: BORDER.strong,
         fillerColor: alpha(ACCENT, 0.2),
         textStyle: { color: AXIS_LABEL_COLOR },
       },

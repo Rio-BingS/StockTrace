@@ -5,20 +5,31 @@
 }
 
 :root {
+  /* ── 表面层级（由深到浅）：页面底 → 卡片 → 悬浮/悬停 → 选中/表头 ── */
   --bg-primary: #0f0f1a;
   --bg-secondary: #16213e;
   --bg-tertiary: #1a2744;
   --bg-input: #1a1a2e;
+  --surface-1: #16213e; /* 卡片 */
+  --surface-2: #1a2744; /* 卡片内悬浮 / 行悬停 */
+  --surface-3: #0f3460; /* 选中态 / 表头 */
+  --surface-inset: #111d34; /* 卡片内的内嵌面板 */
+  --surface-input: #14142a;
+
+  /* ── 文字 ── */
   --text-primary: #eeeeee;
-  --text-secondary: #aaaaaa;
+  --text-secondary: #c5cddb;
   /* 次要文字：在 #16213e / #0f3460 上对比度 ≥4.5（WCAG AA，FEX-02） */
   --text-muted: #9aa3b2;
+
   /* 品牌强调色与涨跌色分离：链接、按钮、选中态用蓝色，红绿只表示涨跌（FEX-01） */
   --accent: #5b9bff;
   --accent-hover: #82b4ff;
   /* 实心按钮底色（白字对比度 ≥4.5） */
   --accent-strong: #2563eb;
   --accent-strong-hover: #1d4fd8;
+  --accent-soft: rgba(91, 155, 255, 0.14);
+
   /* A 股红涨绿跌；全站只此一套，图表颜色见 constants/colors.js */
   --up: #ff6b81;
   --down: #2ed47a;
@@ -31,7 +42,45 @@
   --warn: #ffbd6b;
   --ok: #5eead4;
   --ok-bg: #0f2a2a;
+  --danger-border: #5a2a33;
+  /* 暖色提示块（口径说明 / 快照待积累） */
+  --warn-bg: #2a2413;
+  --warn-border: #554526;
+  --ok-border: #2a5a3f;
+
+  /* ── 描边 ── */
   --border: #2a2a3e;
+  --border-subtle: #22304d;
+  --border-strong: #2f4a7a;
+
+  /* ── 圆角 ── */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* ── 间距（4px 基准） ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* ── 字号：只保留 6 档，替代原先散落的 18 档 ── */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 16px;
+  --fs-lg: 20px;
+  --fs-xl: 24px;
+
+  /* ── 阴影与动效 ── */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.18);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --ring: 0 0 0 3px rgba(91, 155, 255, 0.35);
+  --ease: 0.18s ease;
 
   font-family:
     'Inter',
@@ -42,6 +91,8 @@
   line-height: 1.5;
   color: var(--text-primary);
   background: var(--bg-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 body {
@@ -62,6 +113,12 @@ body {
   color: var(--flat);
 }
 
+/* 数字等宽：行情表格里的价格/涨跌幅按位对齐，刷新时列不抖 */
+table,
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
 /* 宽表格外包一层：窄屏横向滚动，不撑宽整页（FEX-05） */
 .table-scroll {
   max-width: 100%;
@@ -76,6 +133,145 @@ a {
 
 a:hover {
   text-decoration: underline;
+}
+
+/* ── 键盘焦点：全站统一焦点环（鼠标点击不显示） ── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(91, 155, 255, 0.35);
+}
+
+/* ── 通用组件类：页面优先用这些，避免各文件重复定义 ──
+   注意：组件 scoped 样式带 [data-v-*] 属性选择器，优先级高于这里的全局类，
+   存量页面自己的 .btn 不会被影响，可逐页迁移。 */
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--ease),
+    border-color var(--ease),
+    color var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #fff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-strong-hover);
+  border-color: var(--accent-strong-hover);
+  color: #fff;
+}
+
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-sm {
+  padding: 3px 10px;
+  font-size: var(--fs-xs);
+}
+
+/* 胶囊标签：分组筛选、状态标记 */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background var(--ease),
+    border-color var(--ease),
+    color var(--ease);
+}
+
+.chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.chip.active {
+  background: var(--surface-3);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* 页头：标题 + 右侧操作区 */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.page-title {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+
+.page-sub {
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 
 /* Scrollbar */
@@ -95,4 +291,13 @@ a:hover {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #555;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

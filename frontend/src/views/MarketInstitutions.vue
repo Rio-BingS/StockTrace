@@ -184,13 +184,13 @@ onUnmounted(() => {
     <MarketSubNav />
     <div class="page-header">
       <div>
-        <h1>机构持仓</h1>
-        <p class="sub">
+        <h1 class="page-title">机构持仓</h1>
+        <p class="page-sub">
           季报机构持股 · 股东变动 · 北向资金
           <span v-if="data?.updated_at"> · {{ data.updated_at }}</span>
         </p>
       </div>
-      <button class="btn" @click="load()" :disabled="loading">
+      <button class="btn btn-primary" @click="load()" :disabled="loading">
         {{ loading ? '加载中...' : '刷新' }}
       </button>
     </div>
@@ -319,6 +319,7 @@ onUnmounted(() => {
 
     <div class="seg">
       <button
+        class="chip"
         :class="{ active: tab === 'stock' }"
         :aria-pressed="tab === 'stock' ? 'true' : 'false'"
         @click="tab = 'stock'"
@@ -327,6 +328,7 @@ onUnmounted(() => {
         <span v-if="byStock.quarter_label" class="tag">{{ byStock.quarter_label }}</span>
       </button>
       <button
+        class="chip"
         :class="{ active: tab === 'org' }"
         :aria-pressed="tab === 'org' ? 'true' : 'false'"
         @click="tab = 'org'"
@@ -422,146 +424,93 @@ onUnmounted(() => {
 .page {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 16px 20px 40px;
-  color: #ddd;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.page-header h1 {
-  margin: 0;
-  font-size: 22px;
-  color: #fff;
-}
-
-.sub {
-  margin: 6px 0 0;
-  color: #909090;
-  font-size: 13px;
-}
-
-.btn {
-  background: #0f3460;
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  padding: 8px 16px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn:hover:not(:disabled) {
-  background: #1a4a7a;
+  padding: var(--space-4) var(--space-5) 40px;
+  color: var(--text-secondary);
 }
 
 .error-box {
   background: var(--danger-bg);
-  color: #ff8a9a;
+  color: var(--danger);
   padding: 10px 14px;
-  border-radius: 8px;
-  margin-bottom: 12px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-sm);
 }
 
 .error-box.sm {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .note {
-  background: #1a2744;
-  color: #aab;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
   padding: 10px 14px;
-  border-radius: 8px;
-  margin-bottom: 16px;
-  font-size: 12px;
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-xs);
   line-height: 1.5;
 }
 
 .section {
-  background: #12122a;
-  border: 1px solid #1a2744;
-  border-radius: 10px;
-  padding: 16px;
-  margin-bottom: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
 }
 
 .section h2 {
-  margin: 0 0 12px;
-  font-size: 16px;
-  color: #eee;
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-md);
+  color: var(--text-primary);
 }
 
 .section h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  color: #ccc;
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-base);
+  color: var(--text-secondary);
 }
 
 .hint {
-  color: #909090;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   margin: 0 0 10px;
 }
 
 .seg {
   display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.seg button {
-  background: #1a1a2e;
-  color: #aaa;
-  border: 1px solid #1a2744;
-  border-radius: 6px;
-  padding: 8px 14px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.seg button.active {
-  background: #0f3460;
-  color: #fff;
-  border-color: #1a4a7a;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .tag {
   margin-left: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   opacity: 0.8;
 }
 
 .search-row {
   display: flex;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .code-input {
-  background: #0d0d1a;
-  border: 1px solid #1a2744;
-  color: #eee;
-  border-radius: 6px;
-  padding: 8px 12px;
-  font-size: 14px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--fs-base);
   width: 180px;
 }
 
 .detail-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .table-wrap {
@@ -571,19 +520,20 @@ onUnmounted(() => {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .data-table th,
 .data-table td {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   text-align: left;
-  border-bottom: 1px solid #1a2744;
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
 .data-table th {
-  color: #909090;
+  background: var(--surface-inset);
+  color: var(--text-muted);
   font-weight: 500;
 }
 
@@ -591,6 +541,7 @@ onUnmounted(() => {
   max-width: 220px;
   white-space: normal;
   word-break: break-all;
+  color: var(--text-primary);
 }
 
 .data-table .up {
@@ -603,7 +554,7 @@ onUnmounted(() => {
 .link-btn {
   background: none;
   border: none;
-  color: #6eb6ff;
+  color: var(--accent);
   cursor: pointer;
   padding: 0;
   font-size: inherit;
@@ -620,12 +571,12 @@ onUnmounted(() => {
 
 .sample {
   display: inline-block;
-  background: #1a2744;
-  color: #bbb;
-  font-size: 11px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
   padding: 2px 6px;
-  border-radius: 4px;
-  margin: 2px 4px 2px 0;
+  border-radius: var(--radius-xs);
+  margin: 2px var(--space-1) 2px 0;
 }
 
 @media (max-width: 900px) {
@@ -637,9 +588,9 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 
 .section-head h2 {
@@ -651,16 +602,16 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 14px;
   align-items: baseline;
-  color: #99a;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   margin-bottom: 10px;
 }
 
 .north-summary b {
-  color: #eee;
-  font-size: 13px;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 .north-summary .muted {
-  color: #8f8f9c;
+  color: var(--text-muted);
 }
 </style>

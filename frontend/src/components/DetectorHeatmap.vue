@@ -12,7 +12,7 @@ import { escapeHtml } from '../utils/escapeHtml.js'
 import { fmtSigned } from '../utils/number.js'
 import { DOWN, UP, trendColor } from '../constants/colors.js'
 import { useMediaQuery } from '../composables/useMediaQuery.js'
-import { tooltip } from '../charts/theme.js'
+import { AXIS_LABEL_COLOR, HEAT, SURFACE, TEXT, tooltip } from '../charts/theme.js'
 import { NARROW_TOP_N, heatmapHeight, visibleRows } from '../utils/heatmapRows.js'
 
 use([HeatmapChart, GridComponent, TooltipComponent, VisualMapComponent, CanvasRenderer])
@@ -64,7 +64,7 @@ const option = computed(() => {
       splitArea: { show: true },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#9eabc1', fontSize: 11 },
+      axisLabel: { color: AXIS_LABEL_COLOR, fontSize: 11 },
     },
     yAxis: {
       type: 'category',
@@ -73,7 +73,7 @@ const option = computed(() => {
       splitArea: { show: true },
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#a6b1c5', fontSize: 11 },
+      axisLabel: { color: AXIS_LABEL_COLOR, fontSize: 11 },
     },
     visualMap: {
       min: -100,
@@ -83,15 +83,15 @@ const option = computed(() => {
       left: 'center',
       bottom: 2,
       itemHeight: 90,
-      textStyle: { color: '#68758d', fontSize: 10 },
+      textStyle: { color: TEXT.muted, fontSize: 10 },
       // A 股配色：红=向上微变、绿=向下微变、中段深色=接近 0
-      inRange: { color: [DOWN, '#0f3d2e', '#16213e', '#3d1e2b', UP] },
+      inRange: { color: [DOWN, HEAT.down, SURFACE.card, HEAT.up, UP] },
     },
     series: [
       {
         type: 'heatmap',
         data: chartData.value,
-        itemStyle: { borderColor: '#111d34', borderWidth: 2, borderRadius: 3 },
+        itemStyle: { borderColor: SURFACE.inset, borderWidth: 2, borderRadius: 3 },
         emphasis: { itemStyle: { shadowBlur: 6, shadowColor: 'rgba(0,0,0,0.5)' } },
       },
     ],
@@ -107,28 +107,18 @@ const option = computed(() => {
       autoresize
       :style="{ height: height + 'px', width: '100%' }"
     />
-    <div v-else class="empty">矩阵内暂有板块但无有效分值</div>
-    <button v-if="canExpand" type="button" class="expand" @click="expanded = !expanded">
+    <div v-else class="empty-state">矩阵内暂有板块但无有效分值</div>
+    <button v-if="canExpand" type="button" class="btn btn-sm expand" @click="expanded = !expanded">
       {{ expanded ? `只看前 ${NARROW_TOP_N} 个板块` : `展开全部 ${rows.length} 个板块` }}
     </button>
   </div>
 </template>
 
 <style scoped>
+/* 按钮外观用全局 .btn / .btn-sm，这里只管居中与强调色 */
 .expand {
   display: block;
-  margin: 6px auto 0;
-  background: none;
-  border: 1px solid #293b5b;
+  margin: var(--space-2) auto 0;
   color: var(--accent);
-  border-radius: 6px;
-  padding: 5px 12px;
-  cursor: pointer;
-  font-size: 12px;
-}
-.empty {
-  text-align: center;
-  padding: 36px 20px;
-  color: #8690a4;
 }
 </style>

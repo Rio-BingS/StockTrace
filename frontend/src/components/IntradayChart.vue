@@ -119,9 +119,11 @@ const { baseInfo, chartOption, tableData, extremaList } = useIntradayChart(props
 
 <style scoped>
 .intraday-chart {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
 }
 
 .chart-header {
@@ -129,13 +131,14 @@ const { baseInfo, chartOption, tableData, extremaList } = useIntradayChart(props
 }
 
 .chart-header h3 {
-  color: #eee;
-  font-size: 16px;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .base-note {
-  color: #909090;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .intraday-canvas {
@@ -155,7 +158,7 @@ const { baseInfo, chartOption, tableData, extremaList } = useIntradayChart(props
 
 .no-data {
   text-align: center;
-  color: #919191;
+  color: var(--text-muted);
   padding: 60px;
 }
 
@@ -166,22 +169,22 @@ const { baseInfo, chartOption, tableData, extremaList } = useIntradayChart(props
 .quote-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .quote-table td {
   padding: 8px 12px;
-  border-bottom: 1px solid #1a2744;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .tlabel {
-  color: #909090;
-  font-size: 13px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 
 .quote-table td:not(.tlabel) {
-  color: #ddd;
-  font-weight: bold;
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .up {
@@ -198,28 +201,29 @@ const { baseInfo, chartOption, tableData, extremaList } = useIntradayChart(props
 }
 
 .extrema-section h4 {
-  color: #ccc;
-  font-size: 14px;
-  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
+  margin-bottom: var(--space-2);
 }
 
 .extrema-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .extrema-table th {
-  background: #0f3460;
-  color: #aaa;
+  background: var(--surface-inset);
+  color: var(--text-muted);
   padding: 8px 12px;
   text-align: left;
-  font-weight: normal;
+  font-weight: 500;
+  font-size: var(--fs-xs);
 }
 
 .extrema-table td {
   padding: 6px 12px;
-  color: #ddd;
-  border-bottom: 1px solid #1a2744;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
 }
 </style>

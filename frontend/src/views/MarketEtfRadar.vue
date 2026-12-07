@@ -153,17 +153,17 @@ onUnmounted(() => guard.abort())
     <div class="page-header">
       <div>
         <div class="title-line">
-          <h1>ETF 份额雷达</h1>
+          <h1 class="page-title">ETF 份额雷达</h1>
           <span v-if="data?.meta?.source_data_date" class="date-chip"
             >数据截至 {{ data.meta.source_data_date }}</span
           >
         </div>
-        <p>
+        <p class="page-sub">
           股票/宽基规则筛选与全市场 ETF 快照研究台 · 份额 1/5/20
           日变化由本站日度快照计算，窗口齐全后自动显示
         </p>
       </div>
-      <button class="primary" @click="load()" :disabled="loading">
+      <button class="btn btn-primary" @click="load()" :disabled="loading">
         {{ loading ? '加载中...' : '刷新' }}
       </button>
     </div>
@@ -171,6 +171,7 @@ onUnmounted(() => guard.abort())
 
     <div class="scope-row">
       <button
+        class="chip"
         :class="{ active: scope === 'equity_broad' }"
         :aria-pressed="scope === 'equity_broad' ? 'true' : 'false'"
         @click="changeScope('equity_broad')"
@@ -178,6 +179,7 @@ onUnmounted(() => guard.abort())
         股票/宽基（规则）
       </button>
       <button
+        class="chip"
         :class="{ active: scope === 'all' }"
         :aria-pressed="scope === 'all' ? 'true' : 'false'"
         @click="changeScope('all')"
@@ -216,6 +218,7 @@ onUnmounted(() => guard.abort())
       <button
         v-for="r in ranks"
         :key="r[0]"
+        class="chip"
         :class="{ active: rank === r[0] }"
         :aria-pressed="rank === r[0] ? 'true' : 'false'"
         @click="changeRank(r[0])"
@@ -232,8 +235,8 @@ onUnmounted(() => guard.abort())
         placeholder="最低成交额（亿）"
         @keyup.enter="load(true)"
       />
-      <button @click="load(true)">筛选</button>
-      <button class="ghost" @click="resetFilters">重置</button>
+      <button class="btn" @click="load(true)">筛选</button>
+      <button class="btn" @click="resetFilters">重置</button>
     </div>
 
     <div
@@ -328,7 +331,7 @@ onUnmounted(() => guard.abort())
               </tr>
             </tbody>
           </table>
-          <div v-if="!items.length && !loading" class="empty">暂无符合条件的 ETF</div>
+          <div v-if="!items.length && !loading" class="empty-state">暂无符合条件的 ETF</div>
         </div>
         <div class="pager">
           <span
@@ -338,9 +341,14 @@ onUnmounted(() => guard.abort())
             页</span
           >
           <div>
-            <button :disabled="pagination.page <= 1 || loading" @click="changePage(-1)">
+            <button
+              class="btn btn-sm"
+              :disabled="pagination.page <= 1 || loading"
+              @click="changePage(-1)"
+            >
               上一页</button
             ><button
+              class="btn btn-sm"
               :disabled="pagination.page >= pagination.total_pages || loading"
               @click="changePage(1)"
             >
@@ -370,145 +378,109 @@ onUnmounted(() => guard.abort())
   outline-offset: 2px;
 }
 .page {
-  color: #dce4f2;
-}
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-.page-header h1 {
-  margin: 0;
-  font-size: 22px;
-}
-.page-header p {
-  margin: 4px 0 0;
-  color: #8391a7;
-  font-size: 13px;
+  color: var(--text-secondary);
 }
 .title-line {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .date-chip {
-  color: #8fc6d6;
-  background: #122736;
-  border: 1px solid #2e4a5e;
-  border-radius: 5px;
+  color: var(--accent);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
   padding: 3px 7px;
-  font-size: 11px;
-}
-button {
-  cursor: pointer;
-  border: 1px solid #293b5b;
-  background: #111d34;
-  color: #9eabc1;
-  border-radius: 6px;
-  padding: 7px 12px;
-}
-.primary,
-.rank-tabs button.active,
-.scope-row button.active {
-  background: #174673;
-  color: #fff;
-  border-color: #286391;
-}
-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+  font-size: var(--fs-xs);
 }
 .error-box {
   background: var(--danger-bg);
   color: var(--danger);
-  padding: 10px;
-  border-radius: 7px;
-  margin-bottom: 10px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-3);
 }
 .scope-row,
 .rank-tabs,
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: var(--space-2);
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 .scope-row span {
-  color: #8590a5;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   margin-left: auto;
 }
 .scope-note,
 .metric-note {
-  border: 1px solid #293b5b;
-  background: #0d1729;
-  color: #8391a7;
-  border-radius: 7px;
-  padding: 8px 10px;
-  margin: -3px 0 10px;
-  font-size: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) 10px;
+  margin: -3px 0 var(--space-3);
+  font-size: var(--fs-xs);
   line-height: 1.5;
 }
 .metric-note {
   display: flex;
-  gap: 8px;
-  border-color: #554526;
-  background: #201b14;
+  gap: var(--space-2);
+  border-color: var(--warn);
 }
 .metric-note b {
-  color: #e8b766;
+  color: var(--warn);
 }
 .metric-note span {
-  color: #9e927d;
+  color: var(--text-secondary);
 }
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 9px;
-  margin-bottom: 10px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 .summary-grid > div {
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 8px;
-  padding: 11px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
 }
 .summary-grid label {
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   display: block;
 }
 .summary-grid b {
   display: block;
-  margin-top: 5px;
-  font-size: 17px;
+  margin-top: var(--space-1);
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
 }
 .filters input {
-  background: #0d1729;
-  border: 1px solid #293b5b;
-  color: #ddd;
-  border-radius: 6px;
-  padding: 8px 10px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) 10px;
   min-width: 180px;
-}
-.ghost {
-  background: transparent;
 }
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1.9fr) minmax(320px, 0.9fr);
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
   align-items: start;
 }
 .table-card {
   min-width: 0;
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 .table-wrap {
@@ -518,23 +490,23 @@ button:disabled {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: #0d192d;
-  color: #8391a9;
+  background: var(--surface-inset);
+  color: var(--text-muted);
   font-weight: 500;
   text-align: right;
-  padding: 9px 8px;
+  padding: 9px var(--space-2);
   white-space: nowrap;
   cursor: pointer;
 }
 td {
-  padding: 8px;
-  border-bottom: 1px solid #1d2a43;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
   text-align: right;
   white-space: nowrap;
 }
@@ -545,31 +517,28 @@ td:nth-child(-n + 3) {
 tbody tr {
   cursor: pointer;
 }
-tbody tr:hover,
+tbody tr:hover {
+  background: var(--surface-2);
+}
 tbody tr.selected {
-  background: #162b49;
+  background: var(--surface-3);
 }
 td.name {
-  color: #e0e7f1;
+  color: var(--text-primary);
 }
 .code {
-  color: #7eb8e8;
+  color: var(--accent);
 }
 .pager {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 9px;
-  color: #8691a4;
-  font-size: 12px;
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
-.pager button {
-  margin-left: 6px;
-}
-.empty {
-  padding: 40px;
-  text-align: center;
-  color: #8690a4;
+.pager button + button {
+  margin-left: var(--space-2);
 }
 @media (max-width: 1000px) {
   .workbench {

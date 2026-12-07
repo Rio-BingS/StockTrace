@@ -179,15 +179,15 @@ onUnmounted(() => {
     <div class="page-header">
       <div>
         <div class="title-line">
-          <h1>探测器</h1>
+          <h1 class="page-title">探测器</h1>
           <span v-if="data?.trade_date" class="date-chip">扫描日 {{ data.trade_date }}</span>
         </div>
-        <p>
+        <p class="page-sub">
           成交量平稳时监测量价、资金与结构的渐进微变，捕捉进入新阶段的早期迹象（每交易日 17:15
           自动扫描）
         </p>
       </div>
-      <button class="primary" @click="load" :disabled="loading">
+      <button class="btn btn-primary" @click="load" :disabled="loading">
         {{ loading ? '加载中...' : '刷新' }}
       </button>
     </div>
@@ -239,7 +239,8 @@ onUnmounted(() => {
             <button
               v-for="[value, label] in SEVERITY_OPTIONS"
               :key="'s' + value"
-              :class="{ on: filters.severity === value }"
+              class="chip"
+              :class="{ active: filters.severity === value }"
               :aria-pressed="filters.severity === value ? 'true' : 'false'"
               @click="setFilter('severity', value)"
             >
@@ -250,7 +251,8 @@ onUnmounted(() => {
             <button
               v-for="[value, label] in DIRECTION_OPTIONS"
               :key="'d' + value"
-              :class="{ on: filters.direction === value }"
+              class="chip"
+              :class="{ active: filters.direction === value }"
               :aria-pressed="filters.direction === value ? 'true' : 'false'"
               @click="setFilter('direction', value)"
             >
@@ -261,7 +263,8 @@ onUnmounted(() => {
             <button
               v-for="[value, label] in KIND_OPTIONS"
               :key="'k' + value"
-              :class="{ on: filters.target_kind === value }"
+              class="chip"
+              :class="{ active: filters.target_kind === value }"
               :aria-pressed="filters.target_kind === value ? 'true' : 'false'"
               @click="setFilter('target_kind', value)"
             >
@@ -315,7 +318,7 @@ onUnmounted(() => {
             </tr>
           </tbody>
         </table>
-        <div v-if="!loadingSignals && !(data?.items || []).length" class="empty">
+        <div v-if="!loadingSignals && !(data?.items || []).length" class="empty-state">
           {{
             data?.trade_date
               ? '当前筛选条件下无信号：平静对象须至少 2 个微变维度同向且维持 2 个周期以上才会出现在这里。'
@@ -324,12 +327,18 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-if="(data?.pagination?.total_pages || 1) > 1" class="pager">
-        <button @click="setPage(-1)" :disabled="page <= 1">上一页</button>
+        <button class="btn btn-sm" @click="setPage(-1)" :disabled="page <= 1">上一页</button>
         <span
           >{{ data.pagination.page }} / {{ data.pagination.total_pages }}（共
           {{ data.pagination.total }} 条）</span
         >
-        <button @click="setPage(1)" :disabled="page >= data.pagination.total_pages">下一页</button>
+        <button
+          class="btn btn-sm"
+          @click="setPage(1)"
+          :disabled="page >= data.pagination.total_pages"
+        >
+          下一页
+        </button>
       </div>
       <p class="hint">点击任意一行查看各微变维度的曲线明细</p>
     </section>
@@ -342,19 +351,33 @@ onUnmounted(() => {
       <div class="card-head">
         <h2>板块微变热力图</h2>
         <div class="chips">
-          <button :class="{ on: board === 'industry' }" @click="setBoard('industry')">行业</button>
-          <button :class="{ on: board === 'concept' }" @click="setBoard('concept')">概念</button>
+          <button
+            class="chip"
+            :class="{ active: board === 'industry' }"
+            @click="setBoard('industry')"
+          >
+            行业
+          </button>
+          <button
+            class="chip"
+            :class="{ active: board === 'concept' }"
+            @click="setBoard('concept')"
+          >
+            概念
+          </button>
         </div>
       </div>
       <div v-if="heatmapError" class="error-box">{{ heatmapError }}</div>
       <p v-if="heatmap?.meta?.message" class="hint warn-hint">{{ heatmap.meta.message }}</p>
-      <div v-if="heatmapLoading" class="empty">加载中...</div>
+      <div v-if="heatmapLoading" class="empty-state">加载中...</div>
       <DetectorHeatmap
         v-else-if="heatmap?.rows?.length"
         :dims="heatmap.dims"
         :rows="heatmap.rows"
       />
-      <div v-else-if="!heatmapError" class="empty">暂无板块微变矩阵（板块快照积累后自动出现）</div>
+      <div v-else-if="!heatmapError" class="empty-state">
+        暂无板块微变矩阵（板块快照积累后自动出现）
+      </div>
       <p class="hint">红=向上微变，绿=向下微变，灰=该维度数据不可用；仅展示通过平静判定的板块。</p>
     </section>
 
@@ -362,7 +385,7 @@ onUnmounted(() => {
     <section class="card">
       <div class="card-head">
         <h2>维度与迭代状态</h2>
-        <button class="ghost" @click="toggleConfig">
+        <button class="btn btn-sm" @click="toggleConfig">
           {{ showConfig ? '收起' : configLoading ? '加载中...' : '展开' }}
         </button>
       </div>
@@ -505,134 +528,88 @@ onUnmounted(() => {
 
 <style scoped>
 .page {
-  color: #dce4f2;
-}
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 11px;
-}
-.page-header h1 {
-  margin: 0;
-  font-size: 22px;
+  color: var(--text-secondary);
 }
 .page-header p {
-  margin: 4px 0 0;
-  color: #8391a7;
-  font-size: 13px;
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 .title-line {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
-.title-line span.date-chip {
-  color: #8fc6d6;
-  background: #122736;
-  border: 1px solid #2e4a5e;
-  border-radius: 5px;
+.title-line .date-chip {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   padding: 3px 7px;
-  font-size: 11px;
-}
-.primary {
-  cursor: pointer;
-  border: 1px solid #286391;
-  background: #174673;
-  color: #fff;
-  border-radius: 6px;
-  padding: 7px 13px;
-}
-.primary:disabled,
-.ghost:disabled {
-  opacity: 0.5;
-}
-.ghost {
-  cursor: pointer;
-  border: 1px solid #293b5b;
-  background: #0d1729;
-  color: #aeb9cb;
-  border-radius: 6px;
-  padding: 6px 12px;
+  font-size: var(--fs-xs);
 }
 .error-box {
   background: var(--danger-bg);
   color: var(--danger);
-  padding: 10px;
-  border-radius: 7px;
-  margin-bottom: 10px;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-3);
 }
 
 .run-grid {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
-  gap: 9px;
-  margin: 10px 0;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
 }
 .run-grid > div {
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 8px;
-  padding: 11px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
 }
 .run-grid label {
   display: block;
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .run-grid b {
   display: block;
-  margin-top: 5px;
-  font-size: 17px;
+  margin-top: var(--space-1);
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
 }
 .run-grid b.hl {
-  color: #ffbd6b;
+  color: var(--warn);
 }
 
+/* 卡片容器用全局 .card，这里只管间距 */
 .card {
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 .card-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--space-3);
   align-items: flex-start;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 .card-head h2 {
   margin: 0;
-  font-size: 15px;
-  color: #e6ecf4;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
 }
 .filter-groups {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-}
-.chips button {
-  cursor: pointer;
-  border: 1px solid #293b5b;
-  background: #0d1729;
-  color: #9eabc1;
-  border-radius: 5px;
-  padding: 4px 10px;
-  font-size: 12px;
-}
-.chips button.on {
-  color: #fff;
-  background: #0f3460;
-  border-color: #1a4a7a;
+  gap: var(--space-1);
 }
 
 .table-wrap {
@@ -641,19 +618,19 @@ onUnmounted(() => {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 th {
-  background: #0d192d;
-  color: #8391a9;
+  background: var(--surface-inset);
+  color: var(--text-muted);
   font-weight: 500;
   text-align: right;
-  padding: 9px 8px;
+  padding: 9px var(--space-2);
   white-space: nowrap;
 }
 td {
-  padding: 8px;
-  border-bottom: 1px solid #1d2a43;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
   text-align: right;
   white-space: nowrap;
 }
@@ -666,15 +643,15 @@ tbody tr {
 }
 tbody tr:hover,
 tbody tr.selected {
-  background: #162b49;
+  background: var(--surface-2);
 }
 .name {
-  color: #e0e7f1;
+  color: var(--text-primary);
 }
 .name small {
-  color: #988e86;
-  font-size: 10px;
-  margin-left: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  margin-left: var(--space-1);
 }
 .up {
   color: var(--up);
@@ -682,93 +659,76 @@ tbody tr.selected {
 .down {
   color: var(--down);
 }
-.sev {
-  border-radius: 4px;
+.sev,
+.status {
+  border-radius: var(--radius-xs);
   padding: 2px 7px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .sev.high {
   color: var(--danger);
   background: var(--danger-bg);
 }
 .sev.medium {
-  color: #ffbd6b;
-  background: #382711;
+  color: var(--warn);
+  background: rgba(255, 189, 107, 0.14);
 }
 .sev.low {
-  color: #8f9bb2;
-  background: #16213e;
-}
-.status {
-  border-radius: 4px;
-  padding: 2px 7px;
-  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--surface-inset);
 }
 .status.active {
   color: var(--ok);
   background: var(--ok-bg);
 }
 .status.watching {
-  color: #8f9bb2;
-  background: #16213e;
+  color: var(--text-muted);
+  background: var(--surface-inset);
 }
 .status.confirmed {
-  color: #79c7ff;
-  background: #122736;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .status.missed {
   color: var(--danger);
   background: var(--danger-bg);
 }
-.empty {
-  text-align: center;
-  padding: 36px 20px;
-  color: #8690a4;
-}
 .empty-hint {
-  background: #16213e;
-  border: 1px dashed #293b5b;
-  color: #8f9bb2;
-  border-radius: 8px;
-  padding: 14px;
-  margin-bottom: 10px;
-  font-size: 13px;
+  background: var(--surface-1);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-sm);
   line-height: 1.6;
 }
 .pager {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
   justify-content: center;
-  margin-top: 10px;
-  color: #8f9bb2;
-  font-size: 12px;
-}
-.pager button {
-  cursor: pointer;
-  border: 1px solid #293b5b;
-  background: #0d1729;
-  color: #aeb9cb;
-  border-radius: 5px;
-  padding: 4px 12px;
+  margin-top: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .pager button:disabled {
   opacity: 0.4;
   cursor: default;
 }
 .hint {
-  margin: 9px 0 0;
-  color: #8690a4;
-  font-size: 11px;
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   line-height: 1.6;
 }
 .warn-hint {
-  color: #e8b766;
+  color: var(--warn);
 }
 .note-cell {
   white-space: normal;
   text-align: left;
-  color: #8f9bb2;
+  color: var(--text-muted);
   max-width: 420px;
 }
 

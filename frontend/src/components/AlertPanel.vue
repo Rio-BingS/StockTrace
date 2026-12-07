@@ -212,10 +212,12 @@ usePolling(load, { interval: 60000 })
 
 <style scoped>
 .alert-panel {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
 .panel-head {
@@ -227,8 +229,9 @@ usePolling(load, { interval: 60000 })
 
 .panel-head h2 {
   margin: 0;
-  font-size: 16px;
-  color: #eee;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -239,7 +242,7 @@ usePolling(load, { interval: 60000 })
   color: #fff;
   border-radius: 10px;
   padding: 1px 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .head-actions {
@@ -249,10 +252,10 @@ usePolling(load, { interval: 60000 })
 
 .error-msg {
   color: var(--danger);
-  background: #3a1a1f;
+  background: var(--danger-bg);
   padding: 8px 12px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   margin-bottom: 10px;
 }
 
@@ -266,11 +269,11 @@ usePolling(load, { interval: 60000 })
 .rule-form select,
 .rule-form input {
   padding: 7px 10px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 
 .rule-form input.note {
@@ -284,12 +287,22 @@ usePolling(load, { interval: 60000 })
 
 .btn {
   padding: 6px 14px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #ccc;
+  color: var(--text-secondary);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-sm);
+  transition:
+    background var(--ease),
+    border-color var(--ease),
+    color var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--accent);
+  color: var(--text-primary);
 }
 
 .btn.primary {
@@ -300,45 +313,45 @@ usePolling(load, { interval: 60000 })
 
 .btn.small {
   padding: 3px 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .btn.on {
-  color: #7ee2a8;
-  border-color: #2a5a3f;
+  color: var(--ok);
+  border-color: var(--ok-bg);
 }
 
 .btn.off {
-  color: #909090;
+  color: var(--text-muted);
 }
 
 .btn.danger {
   color: var(--danger);
-  border-color: #5a2a33;
+  border-color: var(--danger-border);
 }
 
 .rule-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .rule-table th {
   text-align: left;
-  color: #909090;
-  font-weight: normal;
+  color: var(--text-muted);
+  font-weight: 500;
   padding: 6px 8px;
-  border-bottom: 1px solid #2a2a44;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .rule-table td {
   padding: 7px 8px;
-  color: #ddd;
-  border-bottom: 1px solid #1e1e38;
+  color: var(--text-secondary);
+  border-bottom: 1px solid rgba(34, 48, 77, 0.6);
 }
 
 .note-cell {
-  color: #909090;
+  color: var(--text-muted);
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -346,8 +359,8 @@ usePolling(load, { interval: 60000 })
 }
 
 .empty-hint {
-  color: #909090;
-  font-size: 13px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 
 .events {
@@ -356,8 +369,8 @@ usePolling(load, { interval: 60000 })
 
 .events h3 {
   margin: 0 0 8px;
-  font-size: 13px;
-  color: #aaa;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
 }
 
 .events ul {
@@ -371,9 +384,9 @@ usePolling(load, { interval: 60000 })
   justify-content: space-between;
   gap: 12px;
   padding: 7px 10px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: #999;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
 }
 
 .events li.unread {
@@ -382,7 +395,7 @@ usePolling(load, { interval: 60000 })
 }
 
 .events .time {
-  color: #919191;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 </style>

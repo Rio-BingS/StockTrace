@@ -85,21 +85,21 @@ watch(current, (d, old) => {
 .dialog {
   width: 100%;
   max-width: 420px;
-  background: #16213e;
-  border: 1px solid #2a3a5e;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   padding: 20px;
   color: var(--text-primary);
 }
 
 h2 {
-  font-size: 17px;
+  font-size: var(--fs-md);
   margin-bottom: 10px;
 }
 
 .message {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: 1.6;
   margin-bottom: 14px;
   word-break: break-word;
@@ -108,11 +108,11 @@ h2 {
 .input {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid #3a3a5a;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 14px;
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
   margin-bottom: 14px;
 }
 
@@ -129,12 +129,12 @@ h2 {
 
 .btn {
   padding: 7px 16px;
-  border: 1px solid #3a4a6e;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
   background: transparent;
   color: var(--text-primary);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .btn.primary {

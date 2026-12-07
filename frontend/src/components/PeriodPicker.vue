@@ -17,7 +17,7 @@ defineEmits(['update:modelValue'])
       v-for="[key, label] in options"
       :key="key"
       type="button"
-      :class="{ active: modelValue === key }"
+      :class="['chip', { active: modelValue === key }]"
       :aria-pressed="modelValue === key ? 'true' : 'false'"
       :disabled="loading"
       @click="$emit('update:modelValue', key)"
@@ -28,6 +28,7 @@ defineEmits(['update:modelValue'])
       v-for="[key, label, reason] in disabledOptions"
       :key="key"
       type="button"
+      class="chip"
       disabled
       :title="reason"
     >
@@ -43,23 +44,16 @@ defineEmits(['update:modelValue'])
   gap: 6px;
   align-items: center;
 }
-button {
-  cursor: pointer;
-  border: 1px solid #2b3947;
-  background: #121b24;
-  color: #9eabb8;
-  border-radius: 5px;
-  padding: 5px 12px;
-  font-size: 12px;
-  font: inherit;
+/* 区间按钮用全局 .chip，这里只补按钮字体继承与禁用态 */
+.period-picker .chip {
+  font-family: inherit;
 }
-button.active {
-  border-color: #327495;
-  background: #163649;
-  color: #e9f7ff;
-}
-button:disabled {
+.period-picker .chip:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+.period-picker .chip:disabled:hover {
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
 }
 </style>

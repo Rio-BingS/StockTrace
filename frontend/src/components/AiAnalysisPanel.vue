@@ -96,8 +96,8 @@ async function run() {
     <div class="ai-head">
       <h3>AI 分析</h3>
       <div class="ai-actions">
-        <button v-if="loading" class="btn ghost" @click="cancel">取消</button>
-        <button class="btn" :disabled="loading" @click="run">
+        <button v-if="loading" class="btn" @click="cancel">取消</button>
+        <button class="btn btn-primary" :disabled="loading" @click="run">
           {{ loading ? `${phaseText}，已等待 ${elapsed} 秒…` : analysis ? '重新分析' : '开始分析' }}
         </button>
       </div>
@@ -116,10 +116,12 @@ async function run() {
 
 <style scoped>
 .ai-panel {
-  border: 1px solid #2a2a44;
-  border-radius: 8px;
-  padding: 14px 16px;
-  margin-top: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: 14px var(--space-4);
+  margin-top: var(--space-4);
 }
 .ai-head {
   display: flex;
@@ -128,62 +130,43 @@ async function run() {
 }
 .ai-head h3 {
   margin: 0;
-  font-size: 16px;
-}
-.btn {
-  padding: 6px 14px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent-strong);
-  color: #fff;
-  cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .ai-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
-.btn.ghost {
-  background: transparent;
-  color: var(--accent);
-}
-.btn:hover:not(:disabled) {
-  background: var(--accent-strong-hover);
-}
-.btn.ghost:hover {
-  background: #3a1a1f;
-}
-.btn:disabled {
-  opacity: 0.6;
+/* 分析进行中：按钮保持可点但语义上是"等待中" */
+.ai-actions .btn:disabled {
   cursor: wait;
 }
 .error {
   margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: #3a1a1f;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--fs-sm);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .analysis {
-  margin: 12px 0 4px;
+  margin: var(--space-3) 0 var(--space-1);
   white-space: pre-wrap;
   word-break: break-word;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: 1.7;
-  color: #ddd;
+  color: var(--text-secondary);
 }
 .disclaimer {
   margin-top: 6px;
-  font-size: 12px;
-  color: #b8923a;
+  font-size: var(--fs-xs);
+  color: var(--warn);
 }
 .hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #909090;
+  margin-top: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 </style>

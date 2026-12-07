@@ -34,19 +34,19 @@ const summary = computed(() => excludedSummary(excluded.value, asOf.value))
 <style scoped>
 .result-meta {
   margin: 0 0 10px;
-  font-size: 13px;
-  color: #aab4c8;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
 }
 .as-of {
   margin: 0 0 6px;
 }
 .as-of b {
-  color: #e6ecf7;
+  color: var(--text-primary);
   font-family: monospace;
 }
 .excluded summary {
   cursor: pointer;
-  color: #d6a13c;
+  color: var(--warn);
 }
 .excluded ul {
   margin: 6px 0 0;

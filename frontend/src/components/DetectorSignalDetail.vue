@@ -11,7 +11,7 @@ import { detectorApi } from '../api/stocks.js'
 import { errorMessage, isCanceled } from '../utils/errorMessage.js'
 import { createRequestGuard } from '../utils/requestGuard.js'
 import { SEVERITY_LABEL, STATUS_LABEL, dirText } from '../constants/labels.js'
-import { axisLabel, tooltip } from '../charts/theme.js'
+import { AXIS_LINE_COLOR, INFO, SPLIT_LINE_COLOR, axisLabel, tooltip } from '../charts/theme.js'
 import { fmtFixed } from '../utils/number.js'
 import { directionalExcess, fmtRate, fmtReturn, signClass } from '../utils/detectorReview.js'
 
@@ -53,13 +53,13 @@ function chartOption(dim) {
     xAxis: {
       type: 'category',
       data: dim.points.map((p) => p.date.slice(5)),
-      axisLine: { lineStyle: { color: '#2a3a5c' } },
+      axisLine: { lineStyle: { color: AXIS_LINE_COLOR } },
       axisLabel: axisLabel({ fontSize: 10 }),
       axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { color: '#1a2744' } },
+      splitLine: { lineStyle: { color: SPLIT_LINE_COLOR } },
       axisLabel: axisLabel({ fontSize: 10 }),
     },
     series: [
@@ -67,13 +67,13 @@ function chartOption(dim) {
         type: 'line',
         data: dim.points.map((p) => p.value),
         symbol: 'none',
-        lineStyle: { color: '#79c7ff', width: 1.5 },
+        lineStyle: { color: INFO, width: 1.5 },
         markLine: {
           // 零轴：分值符号即微变方向（正=向上、负=向下）
           silent: true,
           symbol: 'none',
           label: { show: false },
-          lineStyle: { color: '#444', type: 'solid', width: 1 },
+          lineStyle: { color: AXIS_LINE_COLOR, type: 'solid', width: 1 },
           data: [{ yAxis: 0 }],
         },
       },
@@ -113,7 +113,7 @@ onUnmounted(() => detailGuard.abort())
 <template>
   <section class="card">
     <div v-if="error" class="error-box">{{ error }}</div>
-    <div v-else-if="loading" class="empty">加载中...</div>
+    <div v-else-if="loading" class="empty-state">加载中...</div>
     <template v-else-if="signal.id">
       <div class="head">
         <h2>
@@ -189,44 +189,41 @@ onUnmounted(() => detailGuard.abort())
 </template>
 
 <style scoped>
+/* 卡片容器用全局 .card，这里只管间距 */
 .card {
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 10px;
-  padding: 12px 14px;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 .head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 .head h2 {
   margin: 0;
-  font-size: 15px;
-  color: #e6ecf4;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
 }
 .head h2 small {
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   font-weight: 400;
-  margin-left: 6px;
+  margin-left: var(--space-2);
 }
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: var(--space-1);
 }
 .badge,
 .dir {
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-size: 11px;
-  background: #16213e;
-  color: #8f9bb2;
+  border-radius: var(--radius-xs);
+  padding: 3px var(--space-2);
+  font-size: var(--fs-xs);
+  background: var(--surface-inset);
+  color: var(--text-muted);
 }
 .dir.up {
   color: var(--up);
@@ -241,19 +238,19 @@ onUnmounted(() => detailGuard.abort())
   background: var(--danger-bg);
 }
 .badge.sev.medium {
-  color: #ffbd6b;
-  background: #382711;
+  color: var(--warn);
+  background: rgba(255, 189, 107, 0.14);
 }
 .badge.sev.low {
-  color: #8f9bb2;
+  color: var(--text-muted);
 }
 .badge.status.active {
   color: var(--ok);
   background: var(--ok-bg);
 }
 .badge.status.confirmed {
-  color: #79c7ff;
-  background: #122736;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .badge.status.missed {
   color: var(--danger);
@@ -263,24 +260,24 @@ onUnmounted(() => detailGuard.abort())
 .dims {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 .dim-chip {
-  background: #0d1729;
-  border: 1px solid #213251;
-  border-radius: 7px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   padding: 7px 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   min-width: 130px;
 }
 .dim-chip b {
   display: block;
-  color: #dce4f2;
+  color: var(--text-primary);
   margin-bottom: 3px;
 }
 .dim-chip span {
-  color: #8f9bb2;
+  color: var(--text-muted);
   margin-right: 6px;
 }
 .dim-chip span.up {
@@ -290,7 +287,7 @@ onUnmounted(() => detailGuard.abort())
   color: var(--down);
 }
 .dim-chip small {
-  color: #8690a4;
+  color: var(--text-muted);
   display: block;
   line-height: 1.4;
   max-width: 220px;
@@ -304,13 +301,13 @@ onUnmounted(() => detailGuard.abort())
 }
 
 .review-line {
-  background: #122736;
-  border: 1px solid #2e4a5e;
-  color: #8fc6d6;
-  border-radius: 7px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-  font-size: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) 10px;
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-xs);
 }
 .review-line b.up {
   color: var(--up);
@@ -322,35 +319,30 @@ onUnmounted(() => detailGuard.abort())
 .charts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 10px;
+  gap: var(--space-3);
 }
 .chart-cell {
-  background: #0d1729;
-  border: 1px solid #1d2a43;
-  border-radius: 8px;
-  padding: 8px 10px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-2) 10px;
 }
 .chart-cell label {
   display: block;
-  color: #8391a9;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   margin-bottom: 2px;
 }
 .hint {
-  margin: 9px 0 0;
-  color: #8690a4;
-  font-size: 11px;
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   line-height: 1.6;
 }
 .error-box {
   background: var(--danger-bg);
   color: var(--danger);
-  padding: 10px;
-  border-radius: 7px;
-}
-.empty {
-  text-align: center;
-  padding: 36px 20px;
-  color: #8690a4;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
 }
 </style>

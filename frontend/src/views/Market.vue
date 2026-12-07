@@ -111,10 +111,10 @@ onMounted(() => {
   <div class="market-page">
     <div class="page-header">
       <div>
-        <h1>市场数据</h1>
-        <p class="sub" v-if="overview?.updated_at">更新时间 {{ overview.updated_at }}</p>
+        <h1 class="page-title">市场数据</h1>
+        <p class="sub page-sub" v-if="overview?.updated_at">更新时间 {{ overview.updated_at }}</p>
       </div>
-      <button class="btn" @click="refreshMarket" :disabled="loading">
+      <button class="btn btn-primary" @click="refreshMarket" :disabled="loading">
         {{ loading ? '刷新中...' : '刷新' }}
       </button>
     </div>
@@ -122,7 +122,7 @@ onMounted(() => {
     <div v-if="error" class="error-box">{{ error }}</div>
 
     <!-- 二级模块入口 -->
-    <section class="section modules-section">
+    <section class="section card modules-section">
       <h2>专题模块</h2>
       <div class="module-grid">
         <RouterLink v-for="m in modules" :key="m.key" :to="m.path" class="module-card">
@@ -134,7 +134,7 @@ onMounted(() => {
     </section>
 
     <!-- 主要指数 -->
-    <section class="section">
+    <section class="section card">
       <div class="section-head">
         <h2>主要指数</h2>
         <RouterLink class="link-more" to="/market/trend">走势对比 →</RouterLink>
@@ -157,12 +157,12 @@ onMounted(() => {
           </div>
           <div class="idx-meta muted">额 {{ formatTurnover(item.turnover) }}</div>
         </div>
-        <div v-if="!indices.length && !loading" class="empty">暂无指数数据</div>
+        <div v-if="!indices.length && !loading" class="empty empty-state">暂无指数数据</div>
       </div>
     </section>
 
     <!-- 宽基指数估值分位 -->
-    <section v-if="valuations.items?.length" class="section">
+    <section v-if="valuations.items?.length" class="section card">
       <div class="section-head">
         <h2>指数估值（滚动市盈率）</h2>
         <span v-if="valuations.meta?.disclaimer" class="val-note">{{
@@ -196,7 +196,7 @@ onMounted(() => {
     </section>
 
     <!-- 资金与情绪摘要 -->
-    <section class="section">
+    <section class="section card">
       <div class="section-head">
         <h2>资金与情绪</h2>
         <RouterLink class="link-more" to="/market/sectors">板块轮动 →</RouterLink>
@@ -327,7 +327,7 @@ onMounted(() => {
             </tr>
           </tbody>
         </table>
-        <div v-else class="empty-inline">暂无沪深港通数据</div>
+        <div v-else class="empty-inline empty-state">暂无沪深港通数据</div>
       </div>
 
       <div class="chart-block">
@@ -369,7 +369,7 @@ onMounted(() => {
           autoresize
           style="height: 280px; width: 100%"
         />
-        <div v-else class="empty-inline">
+        <div v-else class="empty-inline empty-state">
           {{ mainHist.message || '主力资金历史暂不可用' }}
         </div>
       </div>
@@ -427,24 +427,24 @@ onMounted(() => {
 
 <style scoped>
 .market-page {
-  color: #ddd;
+  color: var(--text-secondary);
 }
 
 /* 指数估值分位 */
 .val-note {
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .val-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
+  gap: var(--space-3);
 }
 .val-card {
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 10px;
-  padding: 12px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
 }
 .val-head {
   display: flex;
@@ -452,60 +452,62 @@ onMounted(() => {
   align-items: baseline;
 }
 .val-name {
-  font-size: 14px;
-  color: #e0e7f1;
+  font-size: var(--fs-base);
+  color: var(--text-primary);
 }
 .val-date {
-  color: #8691a4;
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .val-pe {
-  margin-top: 8px;
-  color: #8490a8;
-  font-size: 12px;
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .val-pe b {
-  font-size: 20px;
-  color: #e0e7f1;
+  font-size: var(--fs-lg);
+  color: var(--text-primary);
   margin-left: 6px;
+  font-variant-numeric: tabular-nums;
 }
 .val-bar {
   position: relative;
   height: 8px;
-  background: #0c172a;
-  border-radius: 4px;
+  background: var(--bg-primary);
+  border-radius: var(--radius-xs);
   margin: 10px 0 8px;
   overflow: visible;
 }
 .val-bar-fill {
   height: 100%;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #2f6f5e, #d6a13c, #c0392b);
+  border-radius: var(--radius-xs);
+  background: var(--accent);
 }
 .val-mark {
   position: absolute;
   top: -3px;
   width: 2px;
   height: 14px;
-  background: #fff;
+  background: var(--text-primary);
 }
 .val-pct {
-  color: #8490a8;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 .val-pct b {
-  margin-left: 4px;
+  margin-left: var(--space-1);
+  font-variant-numeric: tabular-nums;
 }
 .val-pct b.v-low {
-  color: #d6a13c;
+  color: var(--warn);
 }
 .val-pct b.v-high {
   color: var(--danger);
 }
 .val-span {
   margin-top: 6px;
-  color: #8691a4;
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 @media (max-width: 1000px) {
   .val-grid {
@@ -513,54 +515,22 @@ onMounted(() => {
   }
 }
 
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 20px;
-  gap: 12px;
-}
-
-.page-header h1 {
-  font-size: 24px;
-  color: #eee;
-  margin: 0;
-}
-
+/* 页头用全局 .page-header / .page-title / .page-sub，这里只补副标题间距 */
 .sub {
-  color: #909090;
-  font-size: 13px;
-  margin-top: 4px;
-}
-
-.btn {
-  padding: 8px 18px;
-  border: none;
-  border-radius: 6px;
-  background: var(--accent-strong);
-  color: #fff;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  margin-top: var(--space-1);
 }
 
 .error-box {
   background: var(--danger-bg);
-  color: #ff8a9a;
-  padding: 12px 16px;
-  border-radius: 8px;
-  margin-bottom: 16px;
+  color: var(--danger);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-4);
 }
 
+/* 面板容器用全局 .card，这里只管外边距 */
 .section {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 16px 18px;
-  margin-bottom: 20px;
+  margin-bottom: var(--space-5);
 }
 
 .section-head {
@@ -568,12 +538,12 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 14px;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .section h2 {
-  font-size: 16px;
-  color: #eee;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
   margin: 0 0 14px;
 }
 
@@ -582,14 +552,14 @@ onMounted(() => {
 }
 
 .section h3 {
-  font-size: 14px;
-  color: #ccc;
-  margin: 16px 0 10px;
+  font-size: var(--fs-base);
+  color: var(--text-secondary);
+  margin: var(--space-4) 0 10px;
 }
 
 .link-more {
-  color: #7eb8ff;
-  font-size: 13px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -601,44 +571,41 @@ onMounted(() => {
 .module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .module-card {
   display: block;
-  background: linear-gradient(145deg, #1a1a2e 0%, #0f3460 120%);
-  border: 1px solid #1a2744;
-  border-radius: 10px;
-  padding: 16px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
   text-decoration: none;
   color: inherit;
-  transition:
-    border-color 0.2s,
-    transform 0.15s;
+  transition: border-color var(--ease);
 }
 
 .module-card:hover {
   border-color: var(--accent);
-  transform: translateY(-2px);
 }
 
 .mod-title {
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: 700;
-  color: #eee;
+  color: var(--text-primary);
   margin-bottom: 6px;
 }
 
 .mod-desc {
-  font-size: 12px;
-  color: #999;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
   line-height: 1.4;
   min-height: 34px;
 }
 
 .mod-go {
   margin-top: 10px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--accent);
   font-weight: 600;
 }
@@ -646,60 +613,62 @@ onMounted(() => {
 .index-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .index-card {
-  background: #1a1a2e;
-  border-radius: 8px;
-  padding: 12px 14px;
-  border: 1px solid #1a2744;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3) 14px;
 }
-
 .idx-name {
-  color: #eee;
+  color: var(--text-primary);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 .idx-code {
-  color: #919191;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   margin-bottom: 6px;
 }
 .idx-price {
-  font-size: 22px;
+  font-size: var(--fs-lg);
   font-weight: bold;
-  margin: 4px 0;
+  margin: var(--space-1) 0;
+  font-variant-numeric: tabular-nums;
 }
 .idx-change {
   display: flex;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
+  font-variant-numeric: tabular-nums;
 }
 .idx-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
-  color: #aaa;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .idx-meta.muted {
-  margin-top: 4px;
-  color: #919191;
+  margin-top: var(--space-1);
+  color: var(--text-muted);
 }
 
 .summary-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .summary-card {
-  background: #1a1a2e;
-  border-radius: 8px;
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
   padding: 14px;
 }
 
@@ -707,46 +676,48 @@ onMounted(() => {
   min-height: 140px;
 }
 .slabel {
-  color: #909090;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   margin-bottom: 6px;
 }
 .svalue {
-  font-size: 22px;
+  font-size: var(--fs-lg);
   font-weight: bold;
-  color: #eee;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 .svalue.trio {
-  font-size: 18px;
+  font-size: var(--fs-md);
   display: flex;
   align-items: baseline;
   gap: 6px;
 }
 .sep {
-  color: #919191;
+  color: var(--text-muted);
 }
 .shint {
   margin-top: 6px;
-  font-size: 12px;
-  color: #909090;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 
 .zt-date {
-  color: #919191;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   font-weight: normal;
 }
 .zt-metrics {
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
-  margin: 8px 0 10px;
-  font-size: 13px;
-  color: #999;
+  margin: var(--space-2) 0 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .zt-metrics b {
-  color: #eee;
-  margin-left: 4px;
+  color: var(--text-primary);
+  margin-left: var(--space-1);
 }
 
 .table-wrap {
@@ -756,26 +727,26 @@ onMounted(() => {
 .data-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .data-table th {
-  background: #0f3460;
-  color: #aaa;
+  background: var(--surface-3);
+  color: var(--text-secondary);
   font-weight: normal;
   text-align: left;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   white-space: nowrap;
 }
 
 .data-table td {
-  padding: 8px 10px;
-  border-bottom: 1px solid #1a2744;
+  padding: var(--space-2) 10px;
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
 .chart-block {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .chart-block .section-head {
   margin: 0 0 10px;
@@ -784,48 +755,46 @@ onMounted(() => {
   margin: 0;
 }
 .flow-label {
-  color: #909090;
+  color: var(--text-muted);
   font-weight: normal;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .flow-summary {
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
   align-items: baseline;
-  color: #8896a8;
-  font-size: 12px;
-  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  margin-bottom: var(--space-2);
+  font-variant-numeric: tabular-nums;
 }
 .flow-summary b {
-  color: #eee;
-  font-size: 13px;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 .flow-note {
-  color: #b89a5a;
-  font-size: 12px;
-  margin: 0 0 8px;
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  margin: 0 0 var(--space-2);
 }
 .concept-block {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .concept-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: var(--space-4);
 }
 .concept-title {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
-.empty,
+/* 空态用全局 .empty-state；行内空态只收紧内边距 */
 .empty-inline {
-  color: #919191;
-  padding: 24px;
-  text-align: center;
-  font-size: 13px;
+  padding: var(--space-6) var(--space-4);
 }
 
 .up {
@@ -838,11 +807,11 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
-  .page-header h1 {
-    font-size: 20px;
+  .page-title {
+    font-size: var(--fs-lg);
   }
   .idx-price {
-    font-size: 18px;
+    font-size: var(--fs-md);
   }
   .concept-grid {
     grid-template-columns: 1fr;

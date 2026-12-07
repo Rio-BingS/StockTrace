@@ -20,16 +20,16 @@ import { RouterLink } from 'vue-router'
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #1a2744;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .back {
   color: var(--accent);
   text-decoration: none;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -45,30 +45,34 @@ import { RouterLink } from 'vue-router'
 }
 
 .tabs a {
-  color: #aaa;
+  color: var(--text-muted);
   text-decoration: none;
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  background: #1a1a2e;
+  padding: 6px var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  background: var(--surface-1);
   border: 1px solid transparent;
+  transition:
+    background var(--ease),
+    border-color var(--ease),
+    color var(--ease);
 }
 
 .tabs a:hover {
-  color: #eee;
-  border-color: #0f3460;
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
 .tabs a.router-link-active {
-  color: #fff;
-  background: #0f3460;
-  border-color: #1a4a7a;
+  color: var(--text-primary);
+  background: var(--surface-3);
+  border-color: var(--border-strong);
 }
 
 @media (max-width: 640px) {
   .tabs a {
     padding: 5px 10px;
-    font-size: 12px;
+    font-size: var(--fs-xs);
   }
 }
 </style>

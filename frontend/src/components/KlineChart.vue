@@ -23,6 +23,7 @@ import {
   AXIS_LABEL_COLOR,
   AXIS_LINE_COLOR,
   SPLIT_LINE_COLOR,
+  SURFACE,
 } from '../charts/theme.js'
 
 use([
@@ -65,7 +66,7 @@ const chartOption = computed(() => {
   const volumes = sorted.map((d) => d.volume || 0)
 
   return {
-    backgroundColor: '#16213e',
+    backgroundColor: SURFACE.card,
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'cross' },
@@ -250,7 +251,7 @@ function handleChartClick(params) {
 
 .no-data {
   text-align: center;
-  color: #919191;
+  color: var(--text-muted);
   padding: 60px;
 }
 </style>

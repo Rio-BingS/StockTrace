@@ -14,7 +14,14 @@ import { marketApi } from '../api/stocks.js'
 import { formatNum, formatPct, formatRate, formatSigned, pctClass } from '../utils/format.js'
 import { formatAmount, formatShare } from '../utils/marketFormat.js'
 import { ACCENT } from '../constants/colors.js'
-import { tooltip } from '../charts/theme.js'
+import {
+  AXIS_LABEL_COLOR,
+  AXIS_LINE_COLOR,
+  ETF_SERIES,
+  SPLIT_LINE_COLOR,
+  TEXT,
+  tooltip,
+} from '../charts/theme.js'
 import MarketDataStatus from './MarketDataStatus.vue'
 import { errorMessage, isCanceled } from '../utils/errorMessage.js'
 import { createRequestGuard } from '../utils/requestGuard.js'
@@ -77,8 +84,8 @@ const chartOption = computed(() => {
     {
       type: 'value',
       scale: true,
-      axisLabel: { color: '#6f7d96' },
-      splitLine: { lineStyle: { color: '#1b2943' } },
+      axisLabel: { color: AXIS_LABEL_COLOR },
+      splitLine: { lineStyle: { color: SPLIT_LINE_COLOR } },
     },
     { type: 'value', gridIndex: 1, axisLabel: { show: false }, splitLine: { show: false } },
   ]
@@ -98,14 +105,14 @@ const chartOption = computed(() => {
       xAxisIndex: 1,
       yAxisIndex: 1,
       data: history.value.map((i) => i.turnover),
-      itemStyle: { color: '#315e8c' },
+      itemStyle: { color: ETF_SERIES.turnover },
     },
   ]
   if (hasShare) {
     yAxes.push({
       type: 'value',
       scale: true,
-      axisLabel: { color: '#9a8a5c', formatter: (v) => `${(v / 1e8).toFixed(1)}亿` },
+      axisLabel: { color: ETF_SERIES.shareAxis, formatter: (v) => `${(v / 1e8).toFixed(1)}亿` },
       splitLine: { show: false },
     })
     series.push({
@@ -114,7 +121,7 @@ const chartOption = computed(() => {
       yAxisIndex: 2,
       showSymbol: false,
       data: history.value.map((i) => shareMap[i.date] ?? null),
-      itemStyle: { color: '#d6a13c' },
+      itemStyle: { color: ETF_SERIES.share },
       lineStyle: { width: 1.5, type: 'dashed' },
     })
   }
@@ -123,7 +130,7 @@ const chartOption = computed(() => {
     tooltip: tooltip({ trigger: 'axis' }),
     legend: {
       data: hasShare ? [priceName.value, '成交额', '份额'] : [priceName.value, '成交额'],
-      textStyle: { color: '#8490a8' },
+      textStyle: { color: TEXT.muted },
       top: 0,
     },
     grid: [
@@ -134,15 +141,20 @@ const chartOption = computed(() => {
       {
         type: 'category',
         data: history.value.map((i) => i.date),
-        axisLabel: { color: '#6f7d96', hideOverlap: true, showMinLabel: true, showMaxLabel: true },
-        axisLine: { lineStyle: { color: '#2b3956' } },
+        axisLabel: {
+          color: AXIS_LABEL_COLOR,
+          hideOverlap: true,
+          showMinLabel: true,
+          showMaxLabel: true,
+        },
+        axisLine: { lineStyle: { color: AXIS_LINE_COLOR } },
       },
       {
         type: 'category',
         gridIndex: 1,
         data: history.value.map((i) => i.date),
         axisLabel: { show: false },
-        axisLine: { lineStyle: { color: '#2b3956' } },
+        axisLine: { lineStyle: { color: AXIS_LINE_COLOR } },
       },
     ],
     yAxis: yAxes,
@@ -246,7 +258,11 @@ onUnmounted(() => guard.abort())
         <input v-model="customStart" type="date" :max="customEnd || beijingToday()" />
         <span>至</span>
         <input v-model="customEnd" type="date" :min="customStart" :max="beijingToday()" />
-        <button class="apply" :disabled="!customStart || !customEnd || loading" @click="load">
+        <button
+          class="btn btn-sm btn-primary"
+          :disabled="!customStart || !customEnd || loading"
+          @click="load"
+        >
           查询
         </button>
       </div>
@@ -379,245 +395,290 @@ onUnmounted(() => guard.abort())
 <style scoped>
 .detail-panel {
   min-height: 520px;
-  background: #111d34;
-  border: 1px solid #213251;
-  border-radius: 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
   padding: 14px;
-  color: #dce4f2;
+  color: var(--text-primary);
 }
+
 .placeholder,
 .error {
   display: grid;
   place-items: center;
   min-height: 420px;
-  color: #8690a4;
+  color: var(--text-muted);
   text-align: center;
 }
+
 .error {
   color: var(--danger);
 }
+
 header {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid #213251;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 12px;
 }
+
 h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--fs-md);
 }
+
 header span {
-  color: #8391a7;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
+
 .price {
   text-align: right;
 }
+
 .price strong {
   display: block;
-  font-size: 22px;
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
 }
+
 .price span {
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: var(--space-2);
   margin: 12px 0;
 }
+
 .metrics div {
-  background: #0c172a;
-  border-radius: 7px;
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
   padding: 9px;
 }
+
 .metrics label {
   display: block;
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
+
 .metrics b {
   display: block;
   margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
+
 .range-tabs {
   display: flex;
   gap: 5px;
 }
+
 .range-tabs button {
-  border: 1px solid #273a5c;
-  background: #101a2c;
-  color: #8391a7;
-  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-input);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
   padding: 4px 9px;
   cursor: pointer;
 }
+
+.range-tabs button:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .range-tabs button.active {
-  background: #174673;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
   color: #fff;
 }
+
 .custom-range {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: 7px;
-  color: #8391a7;
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
 }
+
 .custom-range input {
-  background: #0c172a;
-  border: 1px solid #273a5c;
-  color: #dce4f2;
-  border-radius: 5px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
   padding: 3px 6px;
   color-scheme: dark;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
-.custom-range .apply {
-  border: 1px solid #273a5c;
-  background: #174673;
-  color: #fff;
-  border-radius: 5px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.custom-range .apply:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
+
 .win-stats {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   margin: 10px 0;
 }
+
 .win-stats div {
-  background: #0c172a;
+  background: var(--surface-inset);
   padding: 8px 4px;
   text-align: center;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
+
 .win-stats span {
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   display: block;
 }
+
 .win-stats b {
-  font-size: 12px;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
+
 .chart {
   width: 100%;
   height: 300px;
 }
+
 .history-range {
   margin: 2px 0 8px;
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   text-align: center;
 }
+
 .adjust-tag {
   padding: 0 5px;
-  border: 1px solid #3a5a86;
-  border-radius: 4px;
-  color: #9cc6ff;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--accent);
   cursor: help;
 }
+
 /* 不复权：除权日会跳空，用警示色提醒 */
 .adjust-tag.none {
-  border-color: #7a5a2a;
-  color: #f0bd71;
+  border-color: var(--warn-border);
+  color: var(--warn);
 }
+
 .history-empty {
   min-height: 170px;
   margin: 10px 0;
   display: grid;
   place-content: center;
   text-align: center;
-  border: 1px dashed #33445f;
-  border-radius: 7px;
-  color: #9ba8bd;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
 }
+
 .history-empty p {
   margin: 5px 0 0;
-  color: #8691a4;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
+
 .returns {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
+
 .returns div {
-  background: #0c172a;
+  background: var(--surface-inset);
   padding: 8px;
   text-align: center;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
+
 .returns span {
-  color: #8691a4;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   display: block;
 }
+
 .share-note {
   margin: 12px 0;
   padding: 10px;
-  border: 1px dashed #33445f;
-  border-radius: 7px;
-  color: #a8b3c7;
-  font-size: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
 }
+
 .share-note p {
   margin: 4px 0 0;
-  color: #8590a4;
+  color: var(--text-muted);
   line-height: 1.5;
 }
+
 .share-chgs {
   display: flex;
   gap: 12px;
   margin-top: 8px;
 }
+
 .share-chgs span {
-  color: #8590a4;
+  color: var(--text-muted);
 }
+
 .share-chgs b {
   margin-left: 4px;
 }
+
 .holders {
   margin-top: 10px;
 }
+
 .holders-head {
   display: flex;
   gap: 14px;
   align-items: baseline;
-  font-size: 13px;
-  color: #ccc;
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
   margin-bottom: 6px;
 }
+
 .holders-head span {
-  color: #909090;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
+
 .holders-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
+
 .holders-table th,
 .holders-table td {
   padding: 4px 8px;
   text-align: right;
-  border-bottom: 1px solid #26263a;
-  color: #bbb;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
 }
+
+.holders-table th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
 .holders-table th:first-child,
 .holders-table td:first-child {
   text-align: left;
 }
+
 .holders-note {
   margin-top: 6px;
-  font-size: 11px;
-  color: #919191;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 </style>

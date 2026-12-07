@@ -213,7 +213,7 @@ onUnmounted(() => {
         </div>
         <div v-if="hint" class="search-hint">{{ hint }}</div>
       </div>
-      <button class="btn btn-add" @click="onEnter" :disabled="adding || !keyword.trim()">
+      <button class="btn btn-primary" @click="onEnter" :disabled="adding || !keyword.trim()">
         {{ adding ? '添加中...' : '添加' }}
       </button>
     </div>
@@ -222,16 +222,19 @@ onUnmounted(() => {
 
 <style scoped>
 .watchlist-add {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
 .watchlist-add h3 {
-  color: #eee;
-  margin-bottom: 12px;
-  font-size: 16px;
+  color: var(--text-primary);
+  margin-bottom: var(--space-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
 }
 
 .add-form {
@@ -253,16 +256,18 @@ onUnmounted(() => {
 
 .input {
   padding: 8px 12px;
-  border: 1px solid #333;
-  border-radius: 6px;
-  background: #1a1a2e;
-  color: #eee;
-  font-size: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
+  transition: border-color var(--ease);
 }
 
 .input:focus {
   outline: none;
   border-color: var(--accent);
+  box-shadow: var(--ring);
 }
 
 .search-dropdown {
@@ -272,9 +277,10 @@ onUnmounted(() => {
   right: 0;
   max-height: 280px;
   overflow-y: auto;
-  background: #1a1a2e;
-  border: 1px solid #333;
-  border-radius: 0 0 6px 6px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  box-shadow: var(--shadow-pop);
   z-index: 100;
   margin-top: 2px;
 }
@@ -290,13 +296,13 @@ onUnmounted(() => {
 
 .dropdown-item:hover,
 .dropdown-item.active {
-  background: #1a2744;
+  background: var(--surface-2);
 }
 
 .dropdown-status {
   padding: 8px 12px;
-  color: #8a93a6;
-  font-size: 13px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 
 .dropdown-status.error {
@@ -317,29 +323,7 @@ onUnmounted(() => {
 }
 
 .item-name {
-  color: #ccc;
-  font-size: 14px;
-}
-
-.btn {
-  padding: 8px 20px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-}
-
-.btn-add {
-  background: #0f3460;
-  color: #fff;
-}
-
-.btn-add:hover {
-  background: #1a5276;
-}
-
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  color: var(--text-secondary);
+  font-size: var(--fs-base);
 }
 </style>

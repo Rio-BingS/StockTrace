@@ -61,7 +61,7 @@ function openDisclaimer() {
   width: 100%;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 20px;
+  padding: var(--space-5);
 }
 
 .site-footer {
@@ -70,9 +70,9 @@ function openDisclaimer() {
   box-sizing: border-box;
   margin: 0 auto;
   padding: 14px 20px 18px;
-  border-top: 1px solid #1e2a44;
-  color: #8690a4;
-  font-size: 12px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -80,11 +80,11 @@ function openDisclaimer() {
 }
 
 .divider {
-  color: #2a3a5e;
+  color: var(--border-strong);
 }
 
 .footer-link {
-  color: #7ea6d9;
+  color: var(--accent);
   text-decoration: none;
   margin-left: auto;
 }
@@ -94,6 +94,10 @@ function openDisclaimer() {
 }
 
 @media (max-width: 600px) {
+  .main-content {
+    padding: var(--space-4) var(--space-3);
+  }
+
   .site-footer {
     flex-direction: column;
     gap: 4px;

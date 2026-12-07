@@ -36,13 +36,13 @@ import { dismissToast, feedback } from '../stores/feedback.js'
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  background: #1a2744;
-  border: 1px solid #2a3a5e;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
   border-left: 4px solid var(--accent);
   color: var(--text-primary);
   border-radius: 8px;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
@@ -64,6 +64,6 @@ import { dismissToast, feedback } from '../stores/feedback.js'
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 </style>

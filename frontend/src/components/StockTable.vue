@@ -124,10 +124,10 @@ async function handleDelete(e, item) {
           <th>代码</th>
           <th>名称</th>
           <th>日期</th>
-          <th>现价</th>
-          <th>涨跌幅</th>
-          <th>涨跌价</th>
-          <th>持仓盈亏</th>
+          <th class="num-col">现价</th>
+          <th class="num-col">涨跌幅</th>
+          <th class="num-col">涨跌价</th>
+          <th class="num-col">持仓盈亏</th>
           <th class="th-actions">操作</th>
         </tr>
       </thead>
@@ -158,22 +158,24 @@ async function handleDelete(e, item) {
             <td class="name">{{ item.name }}</td>
             <td>{{ item.trade_date || '-' }}</td>
             <!-- 涨跌幅/涨跌价口径：相对昨收（change_pct/change_diff），无昨收时显示 '-' -->
-            <td :class="pctClass(item.change_pct)">{{ formatNum(item.close_price) }}</td>
-            <td :class="pctClass(item.change_pct)">
+            <td class="num-col" :class="pctClass(item.change_pct)">
+              {{ formatNum(item.close_price) }}
+            </td>
+            <td class="num-col" :class="pctClass(item.change_pct)">
               {{ formatPct(item.change_pct) }}
             </td>
-            <td :class="pctClass(item.change_diff)">
+            <td class="num-col" :class="pctClass(item.change_diff)">
               {{ formatSigned(item.change_diff) }}
             </td>
-            <td :class="pctClass(pnlMap[item.code])">
+            <td class="num-col" :class="pctClass(pnlMap[item.code])">
               {{ formatSigned(pnlMap[item.code]) }}
             </td>
             <td class="actions">
-              <button class="btn-kline" @click="handleGoDetail($event, item)" title="查看K线图">
+              <button class="btn btn-sm" @click="handleGoDetail($event, item)" title="查看K线图">
                 K线
               </button>
               <button
-                class="btn-delete"
+                class="btn btn-sm btn-danger"
                 @click="handleDelete($event, item)"
                 title="取消关注"
                 :aria-label="`取消关注 ${item.name || item.code}`"
@@ -220,12 +222,10 @@ async function handleDelete(e, item) {
                   </div>
                 </div>
                 <div class="expand-actions">
-                  <button class="btn-kline-lg" @click="handleGoDetail($event, item)">
+                  <button class="btn btn-sm" @click="handleGoDetail($event, item)">
                     查看K线图 →
                   </button>
-                  <button class="btn-kline-lg btn-ai-lg" @click="handleAi($event, item)">
-                    AI 分析
-                  </button>
+                  <button class="btn btn-sm" @click="handleAi($event, item)">AI 分析</button>
                 </div>
                 <div class="group-row">
                   <span class="elabel">分组</span>
@@ -255,7 +255,7 @@ async function handleDelete(e, item) {
                     @input="setDraft(item, 'quantity', $event.target.value)"
                   />
                   <button
-                    class="btn-kline-lg"
+                    class="btn btn-sm"
                     :disabled="savingIds.has(item.code)"
                     @click="saveCost(item)"
                   >
@@ -280,15 +280,17 @@ async function handleDelete(e, item) {
 
 <style scoped>
 .stock-table-wrapper {
-  background: #16213e;
-  border-radius: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
   overflow-x: auto;
 }
 
 .loading {
   text-align: center;
   padding: 40px;
-  color: #909090;
+  color: var(--text-muted);
 }
 
 .stock-table {
@@ -298,12 +300,21 @@ async function handleDelete(e, item) {
 }
 
 .stock-table th {
-  background: #0f3460;
-  color: #ccc;
-  padding: 12px 16px;
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  padding: 10px 16px;
   text-align: left;
   white-space: nowrap;
-  font-weight: normal;
+  font-weight: 500;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* 数值列右对齐：价格、涨跌幅按位对齐，扫读更快 */
+.stock-table th.num-col,
+.stock-table td.num-col {
+  text-align: right;
 }
 
 .th-expand {
@@ -315,10 +326,14 @@ async function handleDelete(e, item) {
 }
 
 .stock-table td {
-  padding: 12px 16px;
-  color: #ddd;
+  padding: 10px 16px;
+  color: var(--text-secondary);
   white-space: nowrap;
-  border-bottom: 1px solid #1a1a2e;
+  border-bottom: 1px solid rgba(34, 48, 77, 0.6);
+}
+
+.stock-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
 .stock-row {
@@ -327,11 +342,11 @@ async function handleDelete(e, item) {
 }
 
 .stock-row:hover {
-  background: #1a2744;
+  background: var(--surface-2);
 }
 
 .stock-row.expanded {
-  background: #1a2744;
+  background: var(--surface-2);
 }
 
 .expand-icon {
@@ -354,13 +369,13 @@ async function handleDelete(e, item) {
 .arrow-right::before {
   content: '▶';
   font-size: 10px;
-  color: #909090;
+  color: var(--text-muted);
 }
 
 .arrow-down::before {
   content: '▼';
   font-size: 10px;
-  color: #909090;
+  color: var(--text-muted);
 }
 
 .code {
@@ -369,7 +384,8 @@ async function handleDelete(e, item) {
 }
 
 .name {
-  color: #eee;
+  color: var(--text-primary);
+  font-weight: 500;
 }
 
 .actions {
@@ -388,7 +404,7 @@ async function handleDelete(e, item) {
 
 .empty {
   text-align: center;
-  color: #919191;
+  color: var(--text-muted);
   padding: 40px !important;
 }
 
@@ -404,12 +420,13 @@ async function handleDelete(e, item) {
 /* 展开行 */
 .expand-row td {
   padding: 0 16px 16px 52px;
-  border-bottom: 1px solid #1a1a2e;
+  border-bottom: 1px solid rgba(34, 48, 77, 0.6);
 }
 
 .expand-content {
-  background: #1a1a2e;
-  border-radius: 6px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
   padding: 14px 16px;
 }
 
@@ -426,14 +443,14 @@ async function handleDelete(e, item) {
 }
 
 .elabel {
-  color: #909090;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .expand-item span:last-child {
   font-size: 15px;
-  font-weight: bold;
-  color: #ddd;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .expand-actions {
@@ -461,84 +478,36 @@ async function handleDelete(e, item) {
 
 .group-row select {
   padding: 6px 10px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 
 .cost-row input {
   width: 110px;
   padding: 6px 10px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 
-/* K线按钮（折叠行内） */
-.btn-kline {
-  background: transparent;
-  border: 1px solid #3a7bd5;
-  color: var(--accent);
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-right: 6px;
+/* 行内操作按钮统一用全局 .btn / .btn-sm / .btn-danger，这里只管间距 */
+.actions {
+  text-align: right;
 }
 
-.btn-kline:hover {
-  background: #3a7bd5;
-  color: #fff;
+.actions .btn + .btn {
+  margin-left: 6px;
 }
 
-/* K线按钮（展开行） */
-.btn-kline-lg {
-  background: #0f3460;
-  border: 1px solid #3a7bd5;
-  color: var(--accent);
-  border-radius: 4px;
-  padding: 6px 16px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-kline-lg:hover {
-  background: #3a7bd5;
-  color: #fff;
-}
-
-/* AI 分析按钮（展开行） */
-.btn-ai-lg {
-  border-color: #b8923a;
-  color: #b8923a;
-}
-
-.btn-ai-lg:hover {
-  background: #b8923a;
-  color: #fff;
-}
-
-/* 删除按钮 */
-.btn-delete {
-  background: transparent;
-  border: 1px solid var(--danger);
-  color: var(--danger);
-  border-radius: 4px;
-  padding: 2px 8px;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-delete:hover {
-  background: var(--danger-bg);
-  color: var(--danger);
+.expand-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* 移动端适配 */

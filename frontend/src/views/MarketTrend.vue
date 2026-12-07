@@ -17,13 +17,13 @@ import { formatPct, pctClass } from '../utils/format.js'
 import { errorMessage, isCanceled } from '../utils/errorMessage.js'
 import { createRequestGuard } from '../utils/requestGuard.js'
 import { beijingToday } from '../utils/tradingTime.js'
-import { ACCENT } from '../constants/colors.js'
 // 图表 tooltip / 坐标轴配色统一取自 charts/theme.js（ARC-06）
 import {
   TOOLTIP_STYLE,
   AXIS_LABEL_COLOR,
   AXIS_LINE_COLOR,
   SPLIT_LINE_COLOR,
+  SERIES_PALETTE,
 } from '../charts/theme.js'
 
 // 显式组件名：App.vue 的 KeepAlive include 按它匹配，不依赖文件名推断（FEF-15）
@@ -39,7 +39,7 @@ use([
 ])
 
 // 多指数对比的系列色：首色用品牌蓝，不用涨跌红绿，避免被读成涨跌（FEX-01）
-const COLORS = [ACCENT, '#ffb74d', '#ba68c8', '#4fc3f7', '#f06292']
+const COLORS = SERIES_PALETTE
 
 const PERIOD_OPTIONS = [
   ['1w', '近1周'],
@@ -180,13 +180,13 @@ onUnmounted(() => guard.abort())
     <MarketSubNav />
     <div class="page-header">
       <div>
-        <h1>全市场走势</h1>
-        <p class="sub">
+        <h1 class="page-title">全市场走势</h1>
+        <p class="sub page-sub">
           {{ rangeLabel }}归一化对比（首日=0%）
           <span v-if="data?.updated_at"> · {{ data.updated_at }}</span>
         </p>
       </div>
-      <button class="btn" @click="load" :disabled="loading">
+      <button class="btn btn-primary" @click="load" :disabled="loading">
         {{ loading ? '加载中...' : '刷新' }}
       </button>
     </div>
@@ -204,23 +204,23 @@ onUnmounted(() => guard.abort())
         <input v-model="customStart" type="date" :max="maxDate" aria-label="开始日期" />
         <span>至</span>
         <input v-model="customEnd" type="date" :max="maxDate" aria-label="结束日期" />
-        <button class="apply-btn" :disabled="loading" @click="applyCustom">查询</button>
+        <button class="btn btn-sm apply-btn" :disabled="loading" @click="applyCustom">查询</button>
       </div>
     </div>
 
-    <section class="section">
+    <section class="section card">
       <v-chart
         v-if="chartOption.series?.length"
         :option="chartOption"
         autoresize
         style="height: 420px; width: 100%"
       />
-      <div v-else-if="!loading" class="empty">
+      <div v-else-if="!loading" class="empty empty-state">
         {{ data?.message || '暂无走势数据' }}
       </div>
     </section>
 
-    <section class="section" v-if="seriesList.length">
+    <section class="section card" v-if="seriesList.length">
       <h2>区间涨跌幅</h2>
       <div class="stat-grid">
         <div v-for="s in seriesList" :key="s.code" class="stat-card">
@@ -237,86 +237,45 @@ onUnmounted(() => guard.abort())
 
 <style scoped>
 .page {
-  color: #ddd;
-}
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.page-header h1 {
-  margin: 0;
-  font-size: 22px;
-  color: #eee;
-}
-.sub {
-  color: #909090;
-  font-size: 13px;
-  margin-top: 4px;
-}
-.btn {
-  padding: 8px 16px;
-  border: none;
-  border-radius: 6px;
-  background: var(--accent-strong);
-  color: #fff;
-  cursor: pointer;
-}
-.btn:disabled {
-  opacity: 0.6;
+  color: var(--text-secondary);
 }
 .range-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 .custom-range {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: #9eabb8;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 .custom-range input {
-  background: #121b24;
-  border: 1px solid #2b3947;
-  color: #ddd;
-  border-radius: 5px;
-  padding: 4px 7px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) 7px;
   color-scheme: dark;
-}
-.apply-btn {
-  padding: 5px 12px;
-  border: 1px solid #286391;
-  background: #174673;
-  color: #fff;
-  border-radius: 5px;
-  cursor: pointer;
-}
-.apply-btn:disabled {
-  opacity: 0.5;
 }
 .error-box {
   background: var(--danger-bg);
-  color: #ff8a9a;
-  padding: 12px;
-  border-radius: 8px;
-  margin-bottom: 12px;
+  color: var(--danger);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-3);
 }
+/* 面板容器用全局 .card，这里只管外边距 */
 .section {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 16px;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 .section h2 {
-  margin: 0 0 12px;
-  font-size: 15px;
-  color: #eee;
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-md);
+  color: var(--text-primary);
 }
 .stat-grid {
   display: grid;
@@ -324,33 +283,29 @@ onUnmounted(() => guard.abort())
   gap: 10px;
 }
 .stat-card {
-  background: #1a1a2e;
-  border-radius: 8px;
-  padding: 12px;
-  border: 1px solid #1a2744;
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
 }
 .name {
   font-weight: 600;
-  color: #eee;
-  font-size: 14px;
+  color: var(--text-primary);
+  font-size: var(--fs-base);
 }
 .code {
-  color: #919191;
-  font-size: 12px;
-  margin: 2px 0 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  margin: 2px 0 var(--space-2);
 }
 .pct {
-  font-size: 20px;
+  font-size: var(--fs-lg);
   font-weight: 700;
-}
-.empty {
-  text-align: center;
-  color: #919191;
-  padding: 40px;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 640px) {
-  .page-header h1 {
-    font-size: 18px;
+  .page-title {
+    font-size: var(--fs-lg);
   }
 }
 </style>

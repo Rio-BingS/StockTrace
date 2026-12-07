@@ -128,7 +128,7 @@ onMounted(load)
 <template>
   <div class="page">
     <div class="page-header">
-      <h1>设置</h1>
+      <h1 class="page-title">设置</h1>
       <p class="hint">
         配置 AI 服务商（OpenAI 兼容协议，如 DeepSeek / Kimi / Qwen / GLM）。API Key
         加密存储，仅显示尾四位。启用多个时按优先级从小到大依次调用，鉴权、限流、网络等失败会回退到下一个。
@@ -139,7 +139,7 @@ onMounted(load)
     <div v-if="notice" class="msg ok">{{ notice }}</div>
 
     <div class="toolbar">
-      <button class="btn primary" @click="openCreate">新增服务商</button>
+      <button class="btn btn-primary" @click="openCreate">新增服务商</button>
     </div>
 
     <div v-if="loading" class="hint">加载中…</div>
@@ -176,7 +176,7 @@ onMounted(load)
                 {{ testingId === p.id ? '测试中…' : '测试' }}
               </button>
               <button class="btn" @click="openEdit(p)">编辑</button>
-              <button class="btn danger" @click="remove(p)">删除</button>
+              <button class="btn btn-danger" @click="remove(p)">删除</button>
             </td>
           </tr>
         </tbody>
@@ -255,7 +255,7 @@ onMounted(load)
           <div v-if="formError" class="msg error" role="alert">{{ formError }}</div>
           <div class="modal-actions">
             <button class="btn" @click="showForm = false">取消</button>
-            <button class="btn primary" :disabled="saving" @click="save">
+            <button class="btn btn-primary" :disabled="saving" @click="save">
               {{ saving ? '保存中…' : '保存' }}
             </button>
           </div>
@@ -267,93 +267,88 @@ onMounted(load)
 
 <style scoped>
 .page {
-  padding: 20px 24px;
+  padding: var(--space-5) var(--space-6);
   max-width: 960px;
   margin: 0 auto;
 }
-.page-header h1 {
-  margin: 0 0 4px;
-  font-size: 22px;
+/* 本页页头是「标题 + 说明文字」的纵向堆叠，没有右侧操作区：保留块级布局 */
+.page-header {
+  display: block;
+  margin-bottom: var(--space-4);
+}
+.page-header .page-title {
+  margin-bottom: var(--space-1);
 }
 .hint {
-  color: #909090;
-  font-size: 13px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }
 .msg {
   padding: 10px 14px;
-  border-radius: 6px;
-  margin: 12px 0;
-  font-size: 14px;
+  border-radius: var(--radius-sm);
+  margin: var(--space-3) 0;
+  font-size: var(--fs-base);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .msg.error {
-  background: #3a1a1f;
+  background: var(--danger-bg);
   color: var(--danger);
 }
 .msg.ok {
-  background: #1a3a2a;
-  color: #7ee2a8;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .toolbar {
-  margin: 12px 0;
+  margin: var(--space-3) 0;
+}
+.table-scroll {
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
 }
 .provider-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 .provider-table th,
 .provider-table td {
   text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #2a2a44;
+  padding: var(--space-2) 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.provider-table th {
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.provider-table tbody tr:last-child td {
+  border-bottom: none;
 }
 .mono {
   font-family: monospace;
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .tag {
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 12px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-xs);
 }
 .tag.on {
-  background: #1a3a2a;
-  color: #7ee2a8;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .tag.off {
-  background: #3a3a44;
-  color: #999;
+  background: var(--surface-2);
+  color: var(--text-muted);
 }
 .actions {
   white-space: nowrap;
 }
-.btn {
-  padding: 6px 12px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: transparent;
-  color: #ccc;
-  cursor: pointer;
-  font-size: 13px;
-  margin-right: 6px;
-}
-.btn:hover:not(:disabled) {
-  background: #1a2744;
-  color: #fff;
-}
-.btn.primary {
-  background: var(--accent-strong);
-  border-color: var(--accent);
-  color: #fff;
-}
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent-strong-hover);
-}
-.btn.danger {
-  color: var(--danger);
-  border-color: #5a2a34;
+.actions .btn + .btn {
+  margin-left: 6px;
 }
 .modal-mask {
   position: fixed;
@@ -365,46 +360,48 @@ onMounted(load)
   z-index: 100;
 }
 .modal {
-  background: #1e1e34;
-  border-radius: 10px;
-  padding: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  padding: var(--space-6);
   width: 420px;
   max-width: 92vw;
 }
 .modal h2 {
-  margin: 0 0 16px;
-  font-size: 18px;
+  margin: 0 0 var(--space-4);
+  font-size: var(--fs-md);
 }
 .field {
-  margin-bottom: 12px;
+  margin-bottom: var(--space-3);
 }
 .field label {
   display: block;
-  font-size: 13px;
-  color: #aaa;
-  margin-bottom: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  margin-bottom: var(--space-1);
 }
 .field input,
 .field select {
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 10px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 14px;
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-base);
 }
 .field.row .checkbox {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #ccc;
+  color: var(--text-secondary);
 }
 .modal-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 </style>

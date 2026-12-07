@@ -93,8 +93,8 @@ defineExpose({
 }
 
 .dialog {
-  background: #16213e;
-  border: 1px solid #2a3a5e;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
   border-radius: 10px;
   max-width: 620px;
   width: 100%;
@@ -107,15 +107,15 @@ defineExpose({
 
 .dialog h2 {
   margin: 0 0 12px;
-  font-size: 18px;
-  color: #eee;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
 }
 
 .body {
   overflow-y: auto;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.8;
-  color: #b8c2d4;
+  color: var(--text-secondary);
 }
 
 .body p {
@@ -123,12 +123,12 @@ defineExpose({
 }
 
 .body b {
-  color: #dce4f2;
+  color: var(--text-primary);
 }
 
 .body .risk {
-  color: #e8b766;
-  border-top: 1px dashed #3a3a5a;
+  color: var(--warn);
+  border-top: 1px dashed var(--border-strong);
   padding-top: 10px;
   margin-top: 4px;
 }
@@ -145,7 +145,7 @@ defineExpose({
   border: none;
   border-radius: 6px;
   padding: 9px 22px;
-  font-size: 14px;
+  font-size: var(--fs-base);
   cursor: pointer;
 }
 

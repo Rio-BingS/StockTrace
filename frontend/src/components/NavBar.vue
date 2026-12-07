@@ -13,7 +13,10 @@ const isSettings = computed(() => route.path.startsWith('/settings'))
 <template>
   <nav class="navbar" aria-label="主导航">
     <div class="nav-brand">
-      <RouterLink to="/">StockTrace</RouterLink>
+      <RouterLink to="/">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-name">StockTrace</span>
+      </RouterLink>
     </div>
     <div class="nav-links">
       <RouterLink
@@ -52,47 +55,88 @@ const isSettings = computed(() => route.path.startsWith('/settings'))
 
 <style scoped>
 .navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 24px;
-  background: #1a1a2e;
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  gap: 16px;
+  padding: 10px 24px;
+  background: rgba(15, 15, 26, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .nav-brand a {
-  font-size: 20px;
-  font-weight: bold;
-  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
   text-decoration: none;
+}
+
+.nav-brand a:hover {
+  text-decoration: none;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
 
 .nav-links a {
-  color: #ccc;
+  position: relative;
+  color: var(--text-secondary);
   text-decoration: none;
-  margin-left: 8px;
   padding: 6px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-base);
   transition:
-    color 0.2s,
-    background 0.2s;
+    color var(--ease),
+    background var(--ease);
 }
 
 .nav-links a:hover {
-  color: #fff;
-  background: #1a2744;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  text-decoration: none;
 }
 
+/* 选中态：淡蓝底 + 底部强调条，不与涨跌红绿混淆 */
 .nav-links a.active {
   color: #fff;
-  background: #0f3460;
+  background: var(--accent-soft);
+}
+
+.nav-links a.active::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 /* 窄屏：导航项不换行、可横向滑动，避免撑出页面宽度（FEX-05） */
@@ -103,7 +147,7 @@ const isSettings = computed(() => route.path.startsWith('/settings'))
   }
 
   .nav-brand a {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .nav-links {
@@ -120,10 +164,14 @@ const isSettings = computed(() => route.path.startsWith('/settings'))
   }
 
   .nav-links a {
-    margin-left: 0;
     padding: 6px 9px;
     white-space: nowrap;
     flex-shrink: 0;
+  }
+
+  .nav-links a.active::after {
+    left: 9px;
+    right: 9px;
   }
 }
 </style>

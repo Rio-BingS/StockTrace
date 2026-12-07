@@ -140,17 +140,18 @@ function barWidth(row, side) {
 
 <style scoped>
 .flow-shell {
-  margin-bottom: 10px;
-  border: 1px solid #26343f;
-  border-radius: 8px;
-  background: #0c141c;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-card);
 }
 
 .method-label {
-  border: 1px solid #2e4251;
-  border-radius: 4px;
-  color: #8fc6d6;
-  font-size: 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  color: var(--accent);
+  font-size: var(--fs-xs);
   padding: 2px 7px;
 }
 
@@ -159,19 +160,19 @@ function barWidth(row, side) {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px;
-  border-bottom: 1px solid #25323c;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .eyebrow {
   display: block;
   margin-bottom: 2px;
-  color: #84929e;
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .flow-shell h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .flow-stage {
@@ -198,12 +199,13 @@ function barWidth(row, side) {
   vector-effect: non-scaling-stroke;
 }
 
+/* 连线颜色跟随涨跌语义：流出=绿、流入=红 */
 .line-out {
-  stroke: #347b63;
+  stroke: var(--down);
 }
 
 .line-in {
-  stroke: #8a4248;
+  stroke: var(--up);
 }
 
 .flow-column,
@@ -230,19 +232,19 @@ function barWidth(row, side) {
 }
 
 .column-heading span {
-  color: #dbe4eb;
-  font-size: 12px;
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
 .column-heading small {
   margin-top: 2px;
-  color: #87929b;
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .column-heading > strong {
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 
 .flow-list {
@@ -264,21 +266,21 @@ function barWidth(row, side) {
   width: 27px;
   height: 23px;
   place-items: center;
-  border: 1px solid #31424d;
-  border-radius: 4px;
-  color: #84929d;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 10px;
+  font-size: var(--fs-xs);
 }
 
 .rank-out {
-  border-color: #285b4d;
-  color: #6fc6a4;
+  border-color: var(--down);
+  color: var(--down);
 }
 
 .rank-in {
-  border-color: #66363b;
-  color: #e78990;
+  border-color: var(--up);
+  color: var(--up);
 }
 
 .flow-name {
@@ -294,21 +296,21 @@ function barWidth(row, side) {
 }
 
 .flow-name b {
-  color: #dce5ec;
-  font-size: 12px;
+  color: var(--text-primary);
+  font-size: var(--fs-xs);
 }
 
 .flow-name small {
   margin-top: 2px;
-  color: #86919b;
-  font-size: 9px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .flow-track {
   height: 6px;
   overflow: hidden;
   border-radius: 3px;
-  background: #1d2831;
+  background: var(--surface-2);
 }
 
 .flow-fill {
@@ -320,17 +322,18 @@ function barWidth(row, side) {
 
 .flow-column-out .flow-fill {
   margin-left: auto;
-  background: #64be9c;
+  background: var(--down);
 }
 
 .flow-column-in .flow-fill {
-  background: #db666d;
+  background: var(--up);
 }
 
 .flow-value {
   text-align: right;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .flow-core-wrap {
@@ -344,27 +347,27 @@ function barWidth(row, side) {
   min-height: 112px;
   place-items: center;
   align-content: center;
-  border: 1px solid #31526a;
-  border-radius: 7px;
-  background: #101b27;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
   box-shadow: 0 0 0 5px rgba(23, 52, 69, 0.18);
 }
 
 .flow-symbol {
-  color: #55a8d5;
-  font-size: 23px;
+  color: var(--accent);
+  font-size: var(--fs-xl);
   line-height: 1;
 }
 
 .flow-core small,
 .flow-core > span:last-child {
-  color: #84929d;
-  font-size: 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .flow-core strong {
   margin: 3px 0;
-  font-size: 21px;
+  font-size: var(--fs-lg);
 }
 
 .flow-empty,
@@ -372,8 +375,8 @@ function barWidth(row, side) {
   display: grid;
   min-height: 330px;
   place-items: center;
-  color: #86919b;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .flow-empty {
@@ -386,22 +389,14 @@ function barWidth(row, side) {
   display: flex;
   gap: 7px;
   align-items: flex-start;
-  border-top: 1px solid #25323c;
-  color: #86919a;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
   padding: 9px 13px;
-  font-size: 10px;
+  font-size: var(--fs-xs);
 }
 
 .flow-footnote p {
   margin: 0;
-}
-
-.up {
-  color: #ec6c74;
-}
-
-.down {
-  color: #68c29f;
 }
 
 @media (max-width: 1120px) {

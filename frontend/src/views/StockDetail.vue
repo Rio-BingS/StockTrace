@@ -337,13 +337,13 @@ watch(latestQuote, (q) => {
 
 <style scoped>
 .detail-header {
-  margin-bottom: 24px;
+  margin-bottom: var(--space-6);
 }
 
 .back-link {
   color: var(--accent);
   text-decoration: none;
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .back-link:hover {
@@ -351,45 +351,48 @@ watch(latestQuote, (q) => {
 }
 
 .detail-header h1 {
-  color: #eee;
-  font-size: 28px;
-  margin-top: 8px;
+  color: var(--text-primary);
+  font-size: var(--fs-xl);
+  margin-top: var(--space-2);
 }
 
 .quote-summary {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-5);
+  margin-bottom: var(--space-6);
 }
 
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .summary-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .summary-item.highlight {
-  background: #1a2744;
-  padding: 12px;
-  border-radius: 6px;
+  background: var(--surface-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
 }
 
 .summary-item .label {
-  color: #909090;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .summary-item .value {
-  color: #ddd;
-  font-size: 18px;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
   font-weight: bold;
+  font-variant-numeric: tabular-nums;
 }
 
 .up {
@@ -402,47 +405,50 @@ watch(latestQuote, (q) => {
 
 .no-data {
   text-align: center;
-  color: #919191;
+  color: var(--text-muted);
   padding: 60px;
-  background: #16213e;
-  border-radius: 8px;
-  margin-bottom: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-6);
 }
 
 .intraday-section {
-  margin-bottom: 24px;
+  margin-bottom: var(--space-6);
 }
 
 .chart-section {
-  background: #16213e;
-  border-radius: 8px;
-  padding: 20px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-5);
 }
 
 .chart-section h2 {
-  color: #eee;
-  font-size: 18px;
-  margin-bottom: 12px;
+  color: var(--text-primary);
+  font-size: var(--fs-md);
+  margin-bottom: var(--space-3);
 }
 
 .days-select {
-  margin-bottom: 16px;
-  color: #aaa;
+  margin-bottom: var(--space-4);
+  color: var(--text-secondary);
 }
 
 .days-select select {
-  background: #1a1a2e;
-  color: #ddd;
-  border: 1px solid #333;
-  padding: 4px 8px;
-  border-radius: 4px;
-  margin-left: 8px;
+  background: var(--surface-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-xs);
+  margin-left: var(--space-2);
 }
 
 .loading {
   text-align: center;
   padding: 60px;
-  color: #909090;
+  color: var(--text-muted);
 }
 
 @media (max-width: 768px) {
@@ -451,11 +457,11 @@ watch(latestQuote, (q) => {
   }
 
   .detail-header h1 {
-    font-size: 22px;
+    font-size: var(--fs-lg);
   }
 }
 .margin-section {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 .margin-grid {
   display: grid;
@@ -463,24 +469,25 @@ watch(latestQuote, (q) => {
   gap: 10px;
 }
 .margin-item {
-  background: #1a1a2e;
-  border-radius: 8px;
-  padding: 10px 12px;
+  background: var(--surface-inset);
+  border-radius: var(--radius-sm);
+  padding: 10px var(--space-3);
 }
 .margin-item .label {
   display: block;
-  color: #909090;
-  font-size: 12px;
-  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  margin-bottom: var(--space-1);
 }
 .margin-item .value {
-  font-size: 16px;
+  font-size: var(--fs-md);
   font-weight: bold;
-  color: #eee;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 .margin-note {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #909090;
+  margin-top: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
 }
 </style>

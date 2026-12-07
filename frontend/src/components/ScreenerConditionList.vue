@@ -52,12 +52,12 @@ function onFieldChange(c) {
         <span>~</span>
         <input v-model="c.value2" type="number" class="val" placeholder="上限" aria-label="上限" />
       </template>
-      <button class="btn small" :disabled="conditions.length <= 1" @click="removeCondition(i)">
+      <button class="btn btn-sm" :disabled="conditions.length <= 1" @click="removeCondition(i)">
         删
       </button>
       <span v-if="errors[i]" class="cond-error">{{ errors[i] }}</span>
     </div>
-    <button class="btn small" @click="addCondition">+ 加条件</button>
+    <button class="btn btn-sm" @click="addCondition">+ 加条件</button>
   </div>
 </template>
 
@@ -65,23 +65,23 @@ function onFieldChange(c) {
 .conds {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 .cond-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .cond-row select,
 .cond-row input {
-  padding: 6px 8px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: #14142a;
-  color: #eee;
-  font-size: 13px;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
 }
 .cond-row select.op {
   width: 70px;
@@ -95,24 +95,10 @@ function onFieldChange(c) {
 }
 .cond-error {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
-.btn {
-  padding: 4px 10px;
-  border: 1px solid #3a3a5a;
-  border-radius: 6px;
-  background: transparent;
-  color: #ccc;
-  cursor: pointer;
-  font-size: 12px;
+/* 按钮外观用全局 .btn / .btn-sm，这里只管「+ 加条件」不拉伸 */
+.conds > .btn {
   align-self: flex-start;
-}
-.btn:hover:not(:disabled) {
-  background: #1a2744;
-  color: #fff;
-}
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 </style>

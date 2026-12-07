@@ -236,8 +236,8 @@ onUnmounted(() => {
 
 <template>
   <div class="dashboard">
-    <div class="dashboard-header">
-      <h1>股票监控面板</h1>
+    <div class="page-header">
+      <h1 class="page-title">股票监控面板</h1>
       <div class="header-actions">
         <span v-if="portfolio" class="portfolio" :class="pctClass(portfolio.pnl)">
           持仓{{ portfolio.count }}只 · 盈亏 {{ formatSigned(portfolio.pnl) }}
@@ -323,36 +323,22 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.dashboard-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  margin-bottom: 24px;
-}
-
-.dashboard-header h1 {
-  font-size: 24px;
-  color: #eee;
-}
-
 .header-actions {
   display: flex;
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
   align-items: center;
   flex-wrap: wrap;
 }
 
 .fetch-msg {
-  color: #aaa;
-  font-size: 13px;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
 }
 
 .refresh-badge,
 .updated-at {
-  color: #8a93a6;
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
 }
 
 .load-error {
@@ -362,8 +348,12 @@ onUnmounted(() => {
 }
 
 .portfolio {
-  font-size: 14px;
-  font-weight: bold;
+  padding: 4px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
 
 .portfolio.up {
@@ -377,25 +367,34 @@ onUnmounted(() => {
 .group-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 
 .group-bar button {
-  padding: 6px 14px;
-  border: 1px solid #2a3a5e;
-  border-radius: 16px;
-  background: #16213e;
-  color: #99a6bd;
-  font-size: 13px;
+  padding: 5px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
   cursor: pointer;
+  transition:
+    background var(--ease),
+    border-color var(--ease),
+    color var(--ease);
+}
+
+.group-bar button:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 .group-bar button.active {
-  background: #0f3460;
+  background: var(--surface-3);
   color: #fff;
-  border-color: #3a7bd5;
+  border-color: var(--accent);
 }
 
 .group-bar .g-add {
@@ -405,13 +404,13 @@ onUnmounted(() => {
 .group-chip {
   display: inline-flex;
   align-items: center;
-  border: 1px solid #2a3a5e;
-  border-radius: 16px;
-  background: #16213e;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--surface-1);
 }
 
 .group-chip.active {
-  background: #0f3460;
+  background: var(--surface-3);
   border-color: var(--accent);
 }
 
@@ -426,7 +425,7 @@ onUnmounted(() => {
 
 .group-bar .group-chip .g-op {
   padding: 6px 6px;
-  color: #7ea6d9;
+  color: var(--accent);
 }
 
 .group-bar .group-chip .g-op:last-child {
@@ -439,28 +438,5 @@ onUnmounted(() => {
 
 .group-bar .group-chip .g-op.danger {
   color: var(--danger);
-}
-
-.btn {
-  padding: 8px 20px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: background 0.2s;
-}
-
-.btn-primary {
-  background: var(--accent-strong);
-  color: #fff;
-}
-
-.btn-primary:hover {
-  background: var(--accent-strong-hover);
-}
-
-.btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 </style>
