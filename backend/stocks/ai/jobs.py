@@ -68,6 +68,8 @@ def _get_handler(kind):
     if kind not in _handlers:
         # 处理函数定义在视图模块（复用 LLM 调用与错误出口），按需导入完成注册
         from . import views  # noqa: F401
+    if kind not in _handlers:
+        from ..strategy import views as strategy_views  # noqa: F401
     return _handlers.get(kind)
 
 

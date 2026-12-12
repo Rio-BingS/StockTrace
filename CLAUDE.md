@@ -44,6 +44,7 @@ npm run lint && npm test && npm run build   # eslint + prettier + node:test + �
 | 自选行情抓取（多源降级） | `backend/stocks/datasources/` 包（四个上游适配器 + `chain` 优先级/failover：EastMoney→Sina→BaoStock→Tencent）；`ingest.py`（日 K/分钟 bar 入库、复权检测、高低点时间）；`jobs.py`（单股/批量拉取与定时入口）；`search.py`（代码/名称搜索）；`trading_calendar.py`（全项目唯一交易日历） |
 | 后台拉取线程 | `backend/stocks/tasks.py`（异步 + fetch-status 轮询）+ `task_lock.py`（跨进程 flock） |
 | 行情中心 | `backend/stocks/market/` 包：`_cache`（TTL+交易日历保鲜+单飞）/`_sources`（冷却+failover）/`_query`/`periods`（**统一区间解析**）+ `indices`/`flows`/`sectors`/`etf`/`etf_flow`/`institutions`/`sentiment`/`margin_stock`/`snapshots`/`holders`/`overview` |
+| 策略中心（四层投研体系） | `backend/stocks/strategy/` 包：`macro`（L1 股债性价比 ERP + 宽基估值分位 + 历史前瞻赔率）、`risk`（L2 市场宽度新高新低 + 行业成交额拥挤度 + 宽基 ETF 份额异动）、`etf_allocation`（L3 腾讯前复权跨资产全天候逆波动率核心底仓 + 双动量卫星参考与无前视回测）、`pead`（L4 东财业绩预告/正式财报质量滤网 + AI 公告拆解）、`views`（`/api/strategy/*`） |
 | AI 与选股 | `backend/stocks/ai/` 包（`crypto` Fernet 独立加密、`llm` 连接层固定 IP 防 DNS 重绑定、`throttle` 额度限流、`jobs` 落库异步队列、`prompts`、`valuation`、`views`）；`backend/stocks/screener/` 包（结构化条件 DSL `engine` + 内置策略 `strategies`） |
 | 调度器与安全中间件 | `backend/stocks/scheduler.py`（APScheduler + 独立进程 `run_scheduler` + 文件锁与心跳）；`backend/StockTrace/middleware.py`（`ApiOriginCheckMiddleware` 防跨站写请求） |
 | REST + 页面 | `backend/stocks/views/` 包（`watchlist`/`market`/`alerts`/`presets`/`groups`）、`urls.py`；共用工具 `stocks/common/`；前端 `frontend/src/views/` `components/` `composables/` `utils/` |

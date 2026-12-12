@@ -17,6 +17,13 @@
 - 个股 AI 分析（支持 `?async=1` 落库后台排队）
 - 结构化条件选股（支持预设保存与内置策略）+ 自然语言 AI 翻译选股条件与结果点评
 
+**策略中心（`/strategy`）**
+
+- **宏观水位 (ERP)**：10Y 国债收益率 vs 宽基盈利收益率股债性价比、5 年无前视分位与历史前瞻赔率统计
+- **中观风控**：全市场 20/60/120 日新高新低宽度、同花顺 90 行业成交额集中度拥挤度与宽基 ETF 份额异动联动
+- **ETF 配置**：基于腾讯前复权日线的跨资产全天候逆波动率底仓 + 双动量卫星参考与无前视回测
+- **业绩超预期 (PEAD)**：东财业绩预告 / 正式财报双模式筛选、ROE/现金流/扣非背离/低基数排雷与按需 AI 公告拆解
+
 **行情中心（`/market`）**
 
 | 路径 | 说明 |
@@ -66,7 +73,7 @@ npm run dev                               # http://localhost:5173，/api 代理�
 npm run lint && npm test && npm run build
 ```
 
-目录速览：`backend/stocks/`（models / datasources+ingest+jobs 多源抓取与入库 / tasks 后台拉取 / views/ 接口包 / market/ 行情中心包 / ai/ 与 screener/ AI 与选股包 / scheduler 定时任务）；`frontend/src/`（views / components / composables / api / utils）；`deploy/`（VPS 部署模板与 `DEPLOY.md`）。
+目录速览：`backend/stocks/`（models / datasources+ingest+jobs 多源抓取与入库 / tasks 后台拉取 / views/ 接口包 / market/ 行情中心包 / strategy/ 四层策略包 / ai/ 与 screener/ AI 与选股包 / scheduler 定时任务）；`frontend/src/`（views / components / composables / api / utils）；`deploy/`（VPS 部署模板与 `DEPLOY.md`）。
 
 定时任务（APScheduler，交易日才跑；生产由独立进程 `python manage.py run_scheduler` 运行）：08:50 盘前增量日线；09–14 点每 5 分钟分钟线；15:10 与 17:10 收盘汇总；15:30–21:00 每 30 分钟日度快照落库与自检告警；02:30 分钟线清理。
 

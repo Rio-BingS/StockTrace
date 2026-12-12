@@ -32,6 +32,13 @@ from .ai.views import (
     screener_ai_comment,
 )
 from .health import health
+from .strategy.views import (
+    strategy_etf_allocation,
+    strategy_macro,
+    strategy_pead,
+    strategy_pead_ai_analyze,
+    strategy_risk,
+)
 
 router = DefaultRouter()
 router.register(r'stocks', StockViewSet, basename='stock')
@@ -65,4 +72,10 @@ urlpatterns = [
     path('market/etfs/<str:code>/', market_etf_detail, name='market-etf-detail'),
     path('market/stock-margin/<str:code>/', market_stock_margin, name='market-stock-margin'),
     path('market/institutions/', market_institutions, name='market-institutions'),
+    # 策略中心（四层个人投研体系）
+    path('strategy/macro/', strategy_macro, name='strategy-macro'),
+    path('strategy/risk/', strategy_risk, name='strategy-risk'),
+    path('strategy/etf-allocation/', strategy_etf_allocation, name='strategy-etf-allocation'),
+    path('strategy/pead/', strategy_pead, name='strategy-pead'),
+    path('strategy/pead/ai-analyze/', strategy_pead_ai_analyze, name='strategy-pead-ai-analyze'),
 ]

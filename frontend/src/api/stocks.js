@@ -147,6 +147,30 @@ export const marketApi = {
   },
 }
 
+// 策略中心（四层个人投研体系）
+export const strategyApi = {
+  // L1 宏观水位：股债性价比 ERP + 宽基估值分位 + 历史前瞻赔率
+  getMacro(params = {}, { signal } = {}) {
+    return api.get('/strategy/macro/', { ...marketTimeout, params, signal })
+  },
+  // L2 中观风控：市场宽度（新高新低）+ 行业成交额拥挤度 + 宽基 ETF 份额异动
+  getRisk(params = {}, { signal } = {}) {
+    return api.get('/strategy/risk/', { ...marketTimeout, params, signal })
+  },
+  // L3 跨资产 ETF 配置：全天候逆波动率底仓 + 双动量卫星参考 + 无前视回测
+  getEtfAllocation(params = {}, { signal } = {}) {
+    return api.get('/strategy/etf-allocation/', { ...marketTimeout, params, signal })
+  },
+  // L4 业绩超预期（PEAD）+ 质量滤网
+  getPead(params = {}, { signal } = {}) {
+    return api.get('/strategy/pead/', { ...marketTimeout, params, signal })
+  },
+  // L4 单股业绩公告 AI 拆解（后台任务排队，202 + job_id）
+  analyzePeadAsync(payload, { signal } = {}) {
+    return api.post('/strategy/pead/ai-analyze/?async=1', payload, { timeout: 30000, signal })
+  },
+}
+
 // 自选分组
 export const groupApi = {
   list({ signal } = {}) {

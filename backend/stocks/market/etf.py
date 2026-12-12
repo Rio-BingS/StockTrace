@@ -589,6 +589,11 @@ def _share_change_signals():
     }
 
 
+def get_etf_share_signals():
+    """供策略中心等跨模块复用的宽基 ETF 单日份额异动信号入口（只读本地快照）。"""
+    return _share_change_signals()
+
+
 def get_national_team_etfs(ttl=180, force=False):
     """国家队相关 ETF 观察名单，不代表官方持仓披露。"""
     cache_key = 'national_etf'

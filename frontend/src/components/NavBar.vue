@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 const route = useRoute()
 const isWatchlist = computed(() => route.path === '/' || route.path.startsWith('/stock/'))
 const isMarket = computed(() => route.path.startsWith('/market'))
+const isStrategy = computed(() => route.path.startsWith('/strategy'))
 const isScreener = computed(() => route.path.startsWith('/screener'))
 const isSettings = computed(() => route.path.startsWith('/settings'))
 </script>
@@ -29,6 +30,12 @@ const isSettings = computed(() => route.path.startsWith('/settings'))
         :class="{ active: isMarket }"
         :aria-current="isMarket ? 'page' : null"
         >数据</RouterLink
+      >
+      <RouterLink
+        to="/strategy"
+        :class="{ active: isStrategy }"
+        :aria-current="isStrategy ? 'page' : null"
+        >策略</RouterLink
       >
       <RouterLink
         to="/screener"

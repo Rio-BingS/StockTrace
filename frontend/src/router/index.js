@@ -11,6 +11,7 @@ const MarketSectors = () => import('../views/MarketSectors.vue')
 const MarketInstitutions = () => import('../views/MarketInstitutions.vue')
 const MarketNationalEtf = () => import('../views/MarketNationalEtf.vue')
 const MarketEtfRadar = () => import('../views/MarketEtfRadar.vue')
+const Strategy = () => import('../views/Strategy.vue')
 const Settings = () => import('../views/Settings.vue')
 const Screener = () => import('../views/Screener.vue')
 const NotFound = () => import('../views/NotFound.vue')
@@ -57,6 +58,12 @@ const routes = [
     name: 'MarketEtfRadar',
     component: MarketEtfRadar,
     meta: { title: 'ETF 雷达', keepAlive: true },
+  },
+  {
+    path: '/strategy',
+    name: 'Strategy',
+    component: Strategy,
+    meta: { title: '策略中心', keepAlive: true },
   },
   {
     // 只匹配数字 id，/stock/abc 落到 404 而不是发出必然失败的请求
