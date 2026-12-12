@@ -38,6 +38,7 @@ _state = {
     'code': None,
     'run_id': None,
     'stale': False,
+    'waiting_lock': False,
     'last_started': None,
     'last_finished': None,
     'last_error': None,
@@ -73,8 +74,8 @@ def _snapshot_locked():
 
 
 def _recover_stale_locked():
-    """running 超过阈值视为疑似挂死：只标记 stale 并告警。调用方需已持有 _lock。"""
-    if not _state['running'] or _started_at is None or _state['stale']:
+    """running 超过阈值视为疑似挂死：只标记 stale 并告警。等锁期间不判挂死。"""
+    if not _state['running'] or _started_at is None or _state['stale'] or _state.get('waiting_lock'):
         return
     limit = _STALE_AFTER_SECONDS.get(_state['task'], _STALE_AFTER_SECONDS['all'])
     elapsed = time.monotonic() - _started_at
@@ -90,7 +91,7 @@ def _recover_stale_locked():
     )
 
 
-def _claim_locked(task, code=None):
+def _claim_locked(task, code=None, waiting_lock=False):
     """标记新一轮运行开始并返回 run_id。调用方需已持有 _lock。"""
     global _started_at
     run_id = next(_run_ids)
@@ -100,6 +101,7 @@ def _claim_locked(task, code=None):
         code=code,
         run_id=run_id,
         stale=False,
+        waiting_lock=waiting_lock,
         last_started=timezone.now().isoformat(),
         last_finished=None,
         last_error=None,
@@ -114,7 +116,10 @@ def _finish(run_id, **kwargs):
     with _lock:
         if _state['run_id'] != run_id:
             return
-        _state.update(running=False, task=None, stale=False, last_finished=timezone.now().isoformat(), **kwargs)
+        _state.update(
+            running=False, task=None, stale=False, waiting_lock=False,
+            last_finished=timezone.now().isoformat(), **kwargs,
+        )
         _started_at = None
 
 
@@ -159,7 +164,10 @@ def _finish_or_pop_pending(run_id, **kwargs):
             stock_id = _pending.pop()
             _state['task'] = 'one'
             return stock_id
-        _state.update(running=False, task=None, stale=False, last_finished=timezone.now().isoformat(), **kwargs)
+        _state.update(
+            running=False, task=None, stale=False, waiting_lock=False,
+            last_finished=timezone.now().isoformat(), **kwargs,
+        )
         _started_at = None
         return None
 
@@ -175,11 +183,12 @@ def _worker(run_id, job, args, lock, lock_held):
                 _finish(run_id, last_status='error', last_error='拉取锁长时间被其他任务占用，已放弃')
                 return
             lock_held = True
-            # 真正拿到锁后重置计时，避免合法等锁时间被误判为运行挂死（M-03）
+            # 真正拿到锁后清 waiting_lock 并重置计时，避免合法等锁时间被误判为运行挂死（M-03）
             with _lock:
                 if _state['run_id'] == run_id:
                     _started_at = time.monotonic()
                     _state['stale'] = False
+                    _state['waiting_lock'] = False
         result = job(run_id, *args)
         extra = _drain_pending(run_id)
         while True:
@@ -230,7 +239,7 @@ def _start(task, job, args, queue_stock_id=None):
             snap = _snapshot_locked()
             snap['locked_by_other'] = True
             return False, snap
-        run_id = _claim_locked(task)
+        run_id = _claim_locked(task, waiting_lock=not lock_held)
         snap = _snapshot_locked()
         if not lock_held:
             snap['queued'] = True  # 其他进程在写行情：后台线程等锁后再拉

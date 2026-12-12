@@ -53,7 +53,13 @@ def _state_for(name):
 def lock_path(name):
     from django.conf import settings
 
-    run_dir = getattr(settings, 'STOCKTRACE_RUN_DIR', None) or settings.BASE_DIR
+    run_dir = getattr(settings, 'STOCKTRACE_RUN_DIR', None)
+    if not run_dir:
+        # 生产环境（DEBUG=False）若 /run/stocktrace 存在，手动 manage.py 命令与 systemd 服务自动共用同一锁目录（M10）
+        if not getattr(settings, 'DEBUG', False) and os.path.isdir('/run/stocktrace'):
+            run_dir = '/run/stocktrace'
+        else:
+            run_dir = settings.BASE_DIR
     return os.path.join(str(run_dir), f'task-{name}.lock')
 
 

@@ -250,6 +250,48 @@ def validate_base_url(url):
     return normalized
 
 
+# 响应体硬上限（2MB）：防止异常上游无限制返回打爆 Web 900M 内存（M9）
+_LLM_MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
+def _read_error_preview(resp, limit=300):
+    """流式错误响应只读极小前缀做 debug 日志，不把整块错误体拉进内存。"""
+    chunks, size = [], 0
+    try:
+        for chunk in resp.iter_content(chunk_size=1024):
+            if not chunk:
+                continue
+            chunks.append(chunk)
+            size += len(chunk)
+            if size >= limit:
+                break
+    except requests.RequestException:
+        return ''
+    return b''.join(chunks)[:limit].decode('utf-8', errors='replace')
+
+
+def _read_bounded_json(resp, deadline=None, max_bytes=_LLM_MAX_RESPONSE_BYTES):
+    """流式分块读响应体：实时校验总时长 deadline 与累计字节上限（M9）。
+
+    解决 requests read timeout 只限制两次收到字节间隔、DeepSeek 排队持续吐空行
+    可无限挂住线程导致租约过期和重复计费的问题。
+    """
+    chunks = []
+    total = 0
+    for chunk in resp.iter_content(chunk_size=16384):
+        if deadline is not None and time.monotonic() > deadline:
+            raise LlmError('LLM 响应读取超过总时长上限', kind='timeout')
+        if not chunk:
+            continue
+        total += len(chunk)
+        if total > max_bytes:
+            raise LlmError('LLM 响应体超出大小上限', kind='bad_response', status_code=resp.status_code)
+        chunks.append(chunk)
+    if deadline is not None and time.monotonic() > deadline:
+        raise LlmError('LLM 响应读取超过总时长上限', kind='timeout')
+    return json.loads(b''.join(chunks).decode('utf-8', errors='replace'))
+
+
 class LlmClient:
     def __init__(self, provider):
         self.provider = provider
@@ -294,7 +336,11 @@ class LlmClient:
             except ValueError as exc:
                 raise LlmError(f'接口地址不安全：{exc}', kind='config') from exc
             try:
-                return self._post_once(payload, min(timeout, remaining), pinned_ip=pinned_ip)
+                # 超过总时长上限后即使上游仍在慢速吐字节也会在读取阶段中止（M9）
+                return self._post_once(
+                    payload, min(timeout, remaining),
+                    pinned_ip=pinned_ip, deadline=effective_deadline,
+                )
             except LlmError as exc:
                 if not _retryable(exc) or attempt >= max_retries:
                     raise
@@ -307,26 +353,30 @@ class LlmClient:
                 time.sleep(delay)
                 attempt += 1
 
-    def _post_once(self, payload, timeout, pinned_ip=None):
+    def _post_once(self, payload, timeout, pinned_ip=None, deadline=None):
         url = f'{self.base_url}/chat/completions'
         headers = {
             'Authorization': f'Bearer {self.api_key}',
             'Content-Type': 'application/json',
         }
+        session = None
+        streamed = False
         try:
             # 生产运行且已解析公网 IP 时，通过固定 IP 适配器直连，彻底阻断第二次 DNS 查询（SEC-H1）；
+            # trust_env=False 防止系统/环境代理或 ~/.netrc 绕过固定 IP 连接池（低危安全加固）；
+            # stream=True 配合分块读取落地真实总时长与响应体大小上限（M9）。
             # 若测试对 requests.post 打桩，则沿用 requests.post 以兼容既有单测。
             if pinned_ip and requests.post is _ORIG_REQUESTS_POST:
                 session = requests.Session()
+                session.trust_env = False
                 adapter = _make_pinned_adapter(pinned_ip)
                 session.mount('https://', adapter)
                 session.mount('http://', adapter)
-                try:
-                    resp = session.post(
-                        url, headers=headers, json=payload, timeout=timeout, allow_redirects=False,
-                    )
-                finally:
-                    session.close()
+                streamed = True
+                resp = session.post(
+                    url, headers=headers, json=payload, timeout=timeout,
+                    allow_redirects=False, stream=True,
+                )
             else:
                 resp = requests.post(
                     url,
@@ -337,35 +387,51 @@ class LlmClient:
                     allow_redirects=False,
                 )
         except requests.ConnectTimeout as exc:
+            if session is not None:
+                session.close()
             # 连接阶段超时：请求未送达上游，可安全重试
             raise LlmError(f'LLM 连接超时：{exc}', kind='network') from exc
         except requests.Timeout as exc:
+            if session is not None:
+                session.close()
             raise LlmError(f'LLM 请求超时：{exc}', kind='timeout') from exc
         except requests.RequestException as exc:
+            if session is not None:
+                session.close()
             raise LlmError(f'LLM 请求失败：{exc}', kind='network') from exc
 
-        if resp.status_code != 200:
-            code = resp.status_code
-            if 300 <= code < 400:
-                # 重定向不跟随，也不回显 Location
-                raise LlmError(f'LLM 上游返回重定向 {code}，已拒绝跟随',
-                               kind='redirect', status_code=code)
-            if code in (401, 403):
-                kind = 'auth'
-            elif code == 429:
-                kind = 'rate_limit'
-            else:
-                kind = 'upstream'
-            # 不把上游响应体放进异常（SEC-07），只在 debug 日志留一小段便于排障
-            logger.debug('LLM 上游返回 %s：%s', code, (resp.text or '')[:300])
-            raise LlmError(f'LLM 上游返回 {code}', kind=kind, status_code=code)
-
         try:
-            data = resp.json()
-        except ValueError as exc:
-            raise LlmError('LLM 响应不是合法 JSON', kind='bad_response',
-                           status_code=resp.status_code) from exc
-        return _extract_text(data)
+            if resp.status_code != 200:
+                code = resp.status_code
+                if 300 <= code < 400:
+                    # 重定向不跟随，也不回显 Location
+                    raise LlmError(f'LLM 上游返回重定向 {code}，已拒绝跟随',
+                                   kind='redirect', status_code=code)
+                if code in (401, 403):
+                    kind = 'auth'
+                elif code == 429:
+                    kind = 'rate_limit'
+                else:
+                    kind = 'upstream'
+                # 不把上游响应体放进异常（SEC-07），只在 debug 日志留一小段便于排障
+                preview = _read_error_preview(resp) if streamed else (resp.text or '')[:300]
+                logger.debug('LLM 上游返回 %s：%s', code, preview)
+                raise LlmError(f'LLM 上游返回 {code}', kind=kind, status_code=code)
+
+            try:
+                data = (
+                    _read_bounded_json(resp, deadline=deadline, max_bytes=_LLM_MAX_RESPONSE_BYTES)
+                    if streamed else resp.json()
+                )
+            except ValueError as exc:
+                raise LlmError('LLM 响应不是合法 JSON', kind='bad_response',
+                               status_code=resp.status_code) from exc
+            return _extract_text(data)
+        finally:
+            if streamed:
+                resp.close()
+            if session is not None:
+                session.close()
 
     def chat_json(self, messages, temperature=0.0, max_tokens=2000, deadline=None):
         """要求严格 JSON 对象输出并解析；解析失败抛 LlmError，不猜不修。

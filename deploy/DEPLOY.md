@@ -150,25 +150,26 @@ echo "$(date -Is) $PREV -> $NEW" | sudo tee -a /var/backups/stocktrace/deploy-hi
 # 2) 升级前在线一致性备份（第 6 节；WAL 模式禁止 cp）
 sudo -u www /opt/stocktrace/deploy/stocktrace-backup.sh
 
-# 3) 切到新标签（只 fetch，不 push）
+# 3) 停服 → 切到新标签 → 装锁文件依赖（先停服再换代码，避免懒加载模块在旧进程里新旧代码混跑）
+#    发版尽量避开 15:00–17:30（收盘汇总与 17:15 探测器）
+sudo systemctl stop stocktrace stocktrace-scheduler
 $G fetch --tags origin
 $G checkout --detach "$NEW"
 
 # 4) 依赖：一律装锁文件，不要装 requirements.txt、不要 pip install -U（第 7 节）
 backend/venv/bin/pip install -r backend/requirements.lock
 
-# 5) 只读检查（服务仍在旧版本上运行）
+# 5) 只读检查
 cd /opt/stocktrace/backend
 set -a; source /etc/stocktrace/env; set +a       # 手动 manage.py 必须加载环境变量
 sudo -u www -E venv/bin/python manage.py check --deploy
 sudo -u www -E venv/bin/python manage.py migrate --plan   # 看清本次要执行哪些迁移
 
-# 6) 前端构建（不影响运行中的服务；dist 原地替换）
+# 6) 前端构建（dist 原地替换）
 cd /opt/stocktrace/frontend
 npm ci && npm run build
 
-# 7) 停服 → 迁移 → 静态文件 → 同步 systemd 单元 → 启动
-sudo systemctl stop stocktrace stocktrace-scheduler
+# 7) 迁移 → 静态文件 → 同步 systemd 单元 → 启动
 cd /opt/stocktrace/backend
 sudo -u www -E venv/bin/python manage.py migrate
 sudo -u www -E venv/bin/python manage.py collectstatic --noinput
@@ -257,7 +258,7 @@ sudo systemctl stop stocktrace-scheduler
   （盘中 5 分钟任务 240s，08:50 预热 1800s，15:10 汇总 3600s，探测器 1500s，收盘后预热 900s）。
   宽限内晚到的任务仍会执行（各任务自带交易日 / 收盘时间守卫）。
 - 任务链逐步容错（REL-08）：15:10 汇总里任一步（日线、提醒、AI 流水清理、快照清理）异常只记带堆栈的
-  日志，不影响后续步骤。探测器 17:15 先检查当日 `industry_ff`/`market_ff` 快照，缺失则在
+  日志，不影响后续步骤。探测器 17:15 先检查当日 `industry_ff`/`concept_ff` 快照，缺失则在
   17:45/18:15/18:45 重试，最后一次降级照跑；当日已有成功扫描记录时重试点直接跳过。
 - 锁文件与心跳文件在 `/run/stocktrace/`（`RuntimeDirectory=`，属主 www，开机清空，不会残留 root 属主的锁）。
   拿不到锁时 run_scheduler 每 60s 重试并记 WARNING。
@@ -276,7 +277,7 @@ sudo systemctl stop stocktrace-scheduler
 |----|------|
 | 自选数量 | 尽量 ≤ 20，盘中任务按股串行 |
 | Gunicorn workers | 1H2G 保持 1（省内存）；内存仍紧再降 threads。AI 后台任务（个股分析、AI 选股翻译/点评，`/api/ai/jobs/<id>/`）已落库到 `AiJob`，不再要求单 worker：加 worker 时任务由各 worker 的后台线程从库里抢占执行、不会重复，轮询打到任一 worker 都能查到；重启后排队中的任务继续执行，执行中被打断的标为失败（需重新发起）。AI 并发上限 `STOCKTRACE_AI_MAX_CONCURRENCY` 对后台任务跨 worker 生效，对同步接口仍是每进程 |
-| 调度进程 | `stocktrace-scheduler` 单独计内存（`MemoryMax=700M`），与 Web 互不拖累 |
+| 调度进程 | `stocktrace-scheduler` 单独计内存（`MemoryMax=650M`），与 Web（`900M`）合计 ≤ 1550M 互不拖累 |
 | 勿在 VPS 上 `npm run dev` | 只用 `dist` |
 | 勿提交 | `db.sqlite3`、`.env`、htpasswd（含用户名）、真实 SECRET_KEY |
 
