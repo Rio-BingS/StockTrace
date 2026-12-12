@@ -18,6 +18,7 @@ market/_cache（最近收盘时刻）四处，market 包还要反向 import serv
 """
 
 import logging
+import threading
 import time
 from datetime import datetime, time as dt_time, timedelta
 
@@ -48,40 +49,52 @@ _SESSION_CLOSE_LOOKBACK_DAYS = 20
 _SESSION_DONE_TIME = dt_time(15, 30)
 
 
+_trade_calendar_lock = threading.Lock()
+
+
 def reset_cache():
     """清空交易日历全部缓存（测试 / 运维用）"""
     global _trade_calendar_set, _trade_calendar_range, _trade_calendar_expires
-    _trade_day_cache.clear()
-    _trade_calendar_set = None
-    _trade_calendar_range = None
-    _trade_calendar_expires = 0
-    for k in _calendar_fail_until:
-        _calendar_fail_until[k] = 0
-    _session_close_memo.update({'close': None, 'at': 0.0})
+    with _trade_calendar_lock:
+        _trade_day_cache.clear()
+        _trade_calendar_set = None
+        _trade_calendar_range = None
+        _trade_calendar_expires = 0
+        for k in _calendar_fail_until:
+            _calendar_fail_until[k] = 0
+        _session_close_memo.update({'close': None, 'at': 0.0})
 
 
 def _refresh_trade_calendar(now):
-    """按需刷新新浪整表交易日历；失败进入冷却，保留旧表"""
+    """按需刷新新浪整表交易日历（线程锁单飞 + 原子赋值）；失败进入冷却，保留旧表。"""
     global _trade_calendar_set, _trade_calendar_range, _trade_calendar_expires
     if _trade_calendar_set is not None and now < _trade_calendar_expires:
         return
     if now < _calendar_fail_until['sina']:
         return
-    try:
-        trade_dates = ak.tool_trade_date_hist_sina()
-        days = set(pd.to_datetime(trade_dates['trade_date']).dt.date)
-        if not days:
-            raise ValueError('交易日历为空')
-        _trade_calendar_set = days
-        _trade_calendar_range = (min(days), max(days))
-        _trade_calendar_expires = now + _TRADE_CAL_TTL
-    except Exception as e:  # noqa: BLE001 上游边界：akshare 异常类型不固定，失败进入冷却并沿用旧表
-        _calendar_fail_until['sina'] = now + _CALENDAR_FAIL_TTL
-        logger.warning(
-            "新浪交易日历获取失败（%ss 内不再重试）"
-            "%s: %s",
-            _CALENDAR_FAIL_TTL, '，沿用旧表' if _trade_calendar_set is not None else '', e
-        )
+    with _trade_calendar_lock:
+        now = time.time()
+        if _trade_calendar_set is not None and now < _trade_calendar_expires:
+            return
+        if now < _calendar_fail_until['sina']:
+            return
+        try:
+            trade_dates = ak.tool_trade_date_hist_sina()
+            days = set(pd.to_datetime(trade_dates['trade_date']).dt.date)
+            if not days:
+                raise ValueError('交易日历为空')
+            date_range = (min(days), max(days))
+            # 先写 range 再写 set，配合锁避免并发读到 set 非空但 range 为 None
+            _trade_calendar_range = date_range
+            _trade_calendar_set = days
+            _trade_calendar_expires = time.time() + _TRADE_CAL_TTL
+        except Exception as e:  # noqa: BLE001 上游边界：akshare 异常类型不固定，失败进入冷却并沿用旧表
+            _calendar_fail_until['sina'] = time.time() + _CALENDAR_FAIL_TTL
+            logger.warning(
+                "新浪交易日历获取失败（%ss 内不再重试）"
+                "%s: %s",
+                _CALENDAR_FAIL_TTL, '，沿用旧表' if _trade_calendar_set is not None else '', e
+            )
 
 
 def _baostock_is_trading_day(date, now):
@@ -122,8 +135,9 @@ def is_trading_day(date=None):
 
     # 方式1: 新浪交易日历（AkShare）整表，只在表覆盖范围内下结论
     _refresh_trade_calendar(now)
-    if _trade_calendar_set is not None and _trade_calendar_range[0] <= date <= _trade_calendar_range[1]:
-        return date in _trade_calendar_set
+    cal_set, cal_range = _trade_calendar_set, _trade_calendar_range
+    if cal_set is not None and cal_range is not None and cal_range[0] <= date <= cal_range[1]:
+        return date in cal_set
 
     # 方式2: BaoStock 单日查询（结论带 TTL 缓存）
     cached = _trade_day_cache.get(date)

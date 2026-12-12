@@ -47,12 +47,14 @@ def _alert_rule_error(stock_id, rule_type, threshold_raw):
         return 'threshold 必须是数字'
     if not threshold.is_finite():
         return 'threshold 必须是数字'
-    if rule_type in (_PA.PRICE_ABOVE, _PA.PRICE_BELOW) and threshold <= 0:
-        return '价格阈值必须大于 0'
-    if rule_type in (_PA.DAILY_PCT_ABOVE, _PA.DAILY_PCT_BELOW) and abs(threshold) == 0:
-        return '涨跌幅阈值不能为 0'
     if abs(threshold) >= Decimal('1e8'):
         return 'threshold 超出范围'
+    # 先按模型 4 位小数精度量化再校验 >0 / !=0，避免 0.00001 量化成 0 变成每日必触发
+    quantized = _normalize_threshold(rule_type, threshold)
+    if rule_type in (_PA.PRICE_ABOVE, _PA.PRICE_BELOW) and quantized <= 0:
+        return '价格阈值必须大于 0'
+    if rule_type in (_PA.DAILY_PCT_ABOVE, _PA.DAILY_PCT_BELOW) and quantized == 0:
+        return '涨跌幅阈值不能为 0'
     return None
 
 

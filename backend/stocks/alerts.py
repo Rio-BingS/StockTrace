@@ -30,6 +30,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from . import trading_calendar
 from .models import AlertEvent, PriceAlert
 
 logger = logging.getLogger(__name__)
@@ -60,8 +61,14 @@ def _today_daily(stock, today):
 
 
 def _prev_close(stock, today):
+    """上一交易日收盘价；校验新鲜度（必须为上一交易日），避免缺日 K 时拿旧日价冒充昨收（M7）。"""
     prev = stock.daily_quotes.filter(trade_date__lt=today).order_by('-trade_date').first()
-    return float(prev.close_price) if prev is not None and prev.close_price else None
+    if prev is None or not prev.close_price:
+        return None
+    expected_prev = trading_calendar.prev_trading_day(today)
+    if expected_prev is not None and prev.trade_date != expected_prev:
+        return None
+    return float(prev.close_price)
 
 
 def _current_price(stock, today):
@@ -78,16 +85,29 @@ def _current_price(stock, today):
     return None, None
 
 
+# 涨跌幅除权/断层守卫上限（%）：A 股主板/双创/北交所常规涨跌幅不超过 ±30%，
+# 超过 ±35% 多为除权日未更新昨收或异常数据，跳过涨跌幅提醒防误报（M7）
+_MAX_SANE_DAILY_PCT = 35.0
+
+
 def _current_pct(stock, today):
-    """当日涨跌幅（%）：优先当日日线 change_pct；盘中无当日日线时用当日最新分钟价 / 昨收实时计算。"""
+    """当日涨跌幅（%）：仅当当日日线已收盘定稿（is_final=True）时直接采用 change_pct；
+    盘中（含未定稿日线）一律用当日最新分钟价 / 昨收实时计算（M6）。"""
     daily = _today_daily(stock, today)
-    if daily is not None and daily.change_pct is not None:
+    if daily is not None and daily.is_final and daily.change_pct is not None:
         return float(daily.change_pct)
     bar = _today_bar(stock, today)
     prev_close = _prev_close(stock, today)
     if bar is None or not prev_close:
         return None
-    return (float(bar.close) - prev_close) / prev_close * 100
+    pct = (float(bar.close) - prev_close) / prev_close * 100
+    if abs(pct) > _MAX_SANE_DAILY_PCT:
+        logger.warning(
+            "跳过 %s 异常涨跌幅提醒（%.2f%%，疑似除权未复权或昨收不一致）",
+            stock.code, pct,
+        )
+        return None
+    return pct
 
 
 def _hit(alert, price, pct, prev_close=None):

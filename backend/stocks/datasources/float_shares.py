@@ -64,12 +64,17 @@ def parse_share_history(text):
         raise ValueError('流通股本响应里没有数据数组')
     rows = json.loads(text[start:end + 1])
     by_day = {}
+    had_non_positive = False
     for row in rows:
         day = date.fromisoformat(str(row['date'])[:10])
         shares = float(row['amount']) * 1e4
         if not shares > 0:
-            raise ValueError(f'流通股本非正数: {row!r}')
+            # 个别早期记录为 0 时仅丢弃该行，不整股作废；若全部行均非正则抛错
+            had_non_positive = True
+            continue
         by_day[day] = shares
+    if not by_day and had_non_positive:
+        raise ValueError('流通股本全部非正数')
     return sorted(by_day.items())
 
 
@@ -100,7 +105,13 @@ def fetch_float_share_history(code):
             return None
     try:
         data = _download(code)
-    except Exception as e:  # noqa: BLE001  任何失败都降级为「股本数据缺失」
+    except (ValueError, KeyError, TypeError) as e:
+        # 单只标的响应结构/内容异常属于数据缺失，不计入全局熔断，避免 3 只畸形股拉垮全市场
+        logger.warning("流通股本解析失败 %s（不计入全局熔断）: %s", code, e)
+        with _lock:
+            _cache[code] = (now, _TTL, None)
+        return None
+    except Exception as e:  # noqa: BLE001  网络/HTTP 故障计入熔断
         logger.warning("流通股本获取失败 %s: %s", code, e)
         with _lock:
             _cache[code] = (now, _NEG_TTL, None)

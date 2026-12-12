@@ -396,7 +396,7 @@ class MinuteBar(models.Model):
     close = models.DecimalField('收盘价', max_digits=10, decimal_places=3)
     high = models.DecimalField('最高价', max_digits=10, decimal_places=3)
     low = models.DecimalField('最低价', max_digits=10, decimal_places=3)
-    volume = models.BigIntegerField('成交量(股)')
+    volume = models.BigIntegerField('成交量(股)', null=True, blank=True)
     turnover = models.DecimalField(
         '成交额(元)', max_digits=15, decimal_places=2, null=True, blank=True
     )

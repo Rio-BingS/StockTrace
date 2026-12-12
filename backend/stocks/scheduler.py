@@ -372,8 +372,11 @@ _INTRADAY_SKIP = 0
 _DAILY_WAIT_SECONDS = 1800
 
 
-def _guarded(func, lock_name, wait=_INTRADAY_SKIP):
-    """包装定时任务：执行前取任务锁，取不到记 WARNING 并跳过本次；结束后归还 DB 连接。"""
+def _guarded(func, lock_name, wait=_INTRADAY_SKIP, on_busy=None):
+    """包装定时任务：执行前取任务锁，取不到记 WARNING 并跳过本次；结束后归还 DB 连接。
+
+    on_busy: 锁被占用跳过主任务时仍需执行的只读收尾（如盘中手动拉取期间仍评估价格提醒）。
+    """
     from django.db import close_old_connections
 
     from .task_lock import TaskLock
@@ -383,6 +386,11 @@ def _guarded(func, lock_name, wait=_INTRADAY_SKIP):
         lock = TaskLock(lock_name)
         if not lock.acquire(timeout=wait):
             logger.warning("定时任务 %s 跳过：任务锁 %s 被占用（已等待 %ss）", func.__name__, lock_name, wait)
+            if on_busy is not None:
+                try:
+                    on_busy()
+                finally:
+                    close_old_connections()
             return None
         try:
             return func(*args, **kwargs)
@@ -418,12 +426,13 @@ def register_jobs(sched):
         CronTrigger(hour=8, minute=50, timezone=SCHEDULER_TZ),
         'preopen_incremental', 1800)
 
-    add(_guarded(_intraday_job, 'stock_quotes', _INTRADAY_SKIP),
+    add(_guarded(_intraday_job, 'stock_quotes', _INTRADAY_SKIP, on_busy=_evaluate_alerts),
         CronTrigger(hour='9-14', minute='*/5', timezone=SCHEDULER_TZ),
         'intraday_fetch', 240)
 
+    # 15:10 首次收盘汇总 + 17:10 补跑（新浪日线常在收盘后归档，赶在 17:15 探测器扫描前补齐，M5）
     add(_guarded(_daily_summary_job, 'stock_quotes', _DAILY_WAIT_SECONDS),
-        CronTrigger(hour=15, minute=10, timezone=SCHEDULER_TZ),
+        CronTrigger(hour='15,17', minute=10, timezone=SCHEDULER_TZ),
         'daily_summary', 3600)
 
     # 收盘后：15:30–21:00 每 30 分钟预热晚到行情（cron 含 15:00，由窗口守卫丢弃）

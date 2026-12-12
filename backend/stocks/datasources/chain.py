@@ -58,13 +58,15 @@ def _source_call(source, method_name, attempts=None):
     return call
 
 
-def _try_sources(method_name, *args, sources=None, **kwargs):
+def _try_sources(method_name, *args, sources=None, predicate=None, **kwargs):
     """
     依次尝试多个数据源，成功则返回 (source, result)，全部失败返回 (None, None)
 
     走统一的 SourceChain（ARC-03）：保持原有顺序与换源退避（1s, 1s, 2s），并获得
     源冷却——同一源同一方法连续抛异常 2 次后冷却 180s，冷却期内直接跳过。
     空结果（该区间确实无数据）只换下一个源，不计入冷却。
+    predicate: 可选结果完整性校验（如已收盘日 K 必须包含 end_date）；不满足时继续
+    尝试下一个源，若所有源均不满足则回退到首个非空结果，避免接受「缺当天」而漏试备用源（M5）。
 
     Args:
         method_name: 数据源方法名 'fetch_daily' / 'fetch_minute' / 'fetch_stock_name'
@@ -76,16 +78,38 @@ def _try_sources(method_name, *args, sources=None, **kwargs):
     by_name = {}
     candidates = []
     attempts = []
+    partial_fallback = [None, None]  # (source, result)
+
+    def _wrap_predicate(source, fn):
+        if predicate is None:
+            return fn
+
+        def checked(*a, **kw):
+            res = fn(*a, **kw)
+            if res is None or (isinstance(res, pd.DataFrame) and res.empty):
+                return res
+            if predicate(res):
+                return res
+            logger.info("数据源 %s 返回的 %s 缺少目标日期，继续尝试下一个源", source.name, method_name)
+            if partial_fallback[0] is None:
+                partial_fallback[0], partial_fallback[1] = source, res
+            return None
+
+        return checked
+
     for source in source_list:
         chain_name = f'stock_{source.name}_{method_name}'
         by_name[chain_name] = source
-        candidates.append((_source_call(source, method_name, attempts), chain_name))
+        candidates.append((_wrap_predicate(source, _source_call(source, method_name, attempts)), chain_name))
     chain = SourceChain(
         backoff=_stock_backoff, empty_is_failure=False,
         sleep=lambda sec: time.sleep(sec),  # 运行时取 time.sleep（测试可打桩）
     )
     result, chain_name = chain.run(candidates, *args, **kwargs)
     if chain_name is None:
+        if partial_fallback[0] is not None:
+            logger.info("所有数据源均未包含完整目标日期，沿用 %s 返回的已有数据", partial_fallback[0].name)
+            return partial_fallback[0], partial_fallback[1]
         errors = [(name, e) for name, e in attempts if e is not None]
         if errors:
             name, err = errors[-1]

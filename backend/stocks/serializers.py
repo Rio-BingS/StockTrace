@@ -23,6 +23,9 @@ class StockSerializer(serializers.ModelSerializer):
         code = normalize_stock_code(value)
         if code is None:
             raise serializers.ValidationError('股票代码须为 6 位数字')
+        # 更新已有自选股时禁止修改 code，避免旧股票的历史行情/分钟线/提醒挂到新代码名下（M8）
+        if self.instance is not None and code != self.instance.code:
+            raise serializers.ValidationError('不支持修改已有自选股的代码，请删除后重新添加')
         return code
 
     def validate_cost_price(self, value):

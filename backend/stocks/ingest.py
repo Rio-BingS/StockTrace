@@ -118,8 +118,10 @@ def _adjust_basis_changed(stock, df, today=None):
             new[day] = float(c)
     if not new:
         return []
-    old = DailyQuote.objects.filter(stock=stock, trade_date__in=list(new)).values_list(
-        'trade_date', 'close_price')
+    # 只与已收盘定稿行（is_final=True）比较，避免未收盘盘中行误判除权并触发全量重拉
+    old = DailyQuote.objects.filter(
+        stock=stock, trade_date__in=list(new), is_final=True,
+    ).values_list('trade_date', 'close_price')
     changed = []
     for day, close in old:
         if not close:
@@ -165,7 +167,33 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
     elif start_date is None:
         start_date = _daily_start_date(stock)
 
-    source, df = _try_sources('fetch_daily', symbol, start_date, end_date, sources=sources)
+    # 已收盘交易日拉日 K 时校验是否包含 end_date：新浪 15:10 常未归档当日，
+    # 避免接受「有前几日但缺当天」的结果而跳过后续备用源（M5）
+    predicate = None
+    try:
+        end_d = datetime.strptime(str(end_date), '%Y%m%d').date()
+    except ValueError:
+        end_d = None
+    now_check = timezone.now()
+    if end_d is not None and _is_final_bar(end_d, now_check):
+        from . import trading_calendar
+
+        if trading_calendar.is_trading_day(end_d) is True:
+            def _has_end_date(frame):
+                if '日期' not in frame.columns:
+                    return True
+                dates = pd.to_datetime(frame['日期'], errors='coerce').dropna()
+                return not dates.empty and dates.dt.date.max() >= end_d
+
+            predicate = _has_end_date
+
+    try:
+        source, df = _try_sources(
+            'fetch_daily', symbol, start_date, end_date, sources=sources, predicate=predicate,
+        )
+    except TypeError:
+        # 兼容单测直接 patch _try_sources(lambda *a, **kw) 未接受 predicate 的旧签名
+        source, df = _try_sources('fetch_daily', symbol, start_date, end_date, sources=sources)
 
     if df is None or df.empty:
         # 上游故障已由 _try_sources 记 ERROR；这里多为空结果（无成交/冷却），只记 warning
@@ -210,14 +238,17 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
             close_price = Decimal(str(row['收盘']))
             high_price = Decimal(str(row['最高']))
             low_price = Decimal(str(row['最低']))
+            if open_price <= 0 or close_price <= 0 or high_price <= 0 or low_price <= 0:
+                logger.warning("%s %s 日线存在非正价格，跳过该行", stock.code, trade_date)
+                continue
             volume = int(row['成交量']) if pd.notna(row.get('成交量')) else None
             turnover = (Decimal(str(row['成交额'])) if pd.notna(row.get('成交额'))
                         else None)
 
             open_close_diff = close_price - open_price
-            open_close_pct = open_close_diff / open_price * 100 if open_price else Decimal('0')
+            open_close_pct = open_close_diff / open_price * 100
             high_low_diff = high_price - low_price
-            high_low_pct = high_low_diff / low_price * 100 if low_price else Decimal('0')
+            high_low_pct = high_low_diff / low_price * 100
 
             # 相对昨收的涨跌
             prev_close = prev_close_val
@@ -264,6 +295,8 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
                 unique_fields=['stock', 'trade_date'],
                 update_fields=_DAILY_UPDATE_FIELDS,
             )
+        # 若某交易日先入库了分钟线、后补齐日 K，立即用库内分钟线回填 high_time/low_time（M5）
+        _backfill_missing_high_low_times(stock, list(objs.keys()))
 
     if full:
         stale = DailyQuote.objects.filter(
@@ -276,6 +309,33 @@ def fetch_daily_data(stock, start_date=None, end_date=None, full=False, sources=
         )
     logger.info("[%s] 获取 %s 日K线数据 %s 条", source.name, stock.code, count)
     return count
+
+
+def _backfill_missing_high_low_times(stock, trade_dates):
+    """日 K 晚于分钟线入库时，用库内已有分钟 bar 反推回填 high_time/low_time（M5）。"""
+    missing_dates = list(
+        DailyQuote.objects.filter(
+            stock=stock, trade_date__in=trade_dates, high_time__isnull=True,
+        ).values_list('trade_date', flat=True)
+    )
+    for d in missing_dates:
+        day_start, day_end = _day_bounds(d)
+        bars = list(
+            MinuteBar.objects.filter(
+                stock=stock, datetime__gte=day_start, datetime__lt=day_end,
+            ).order_by('datetime').values_list('datetime', 'high', 'low')
+        )
+        if not bars:
+            continue
+        hl = compute_high_low_times(
+            (dt, float(h), float(lo)) for dt, h, lo in bars if h is not None and lo is not None
+        )
+        if hl is None:
+            continue
+        high_time, low_time, _hv, _lv = hl
+        DailyQuote.objects.filter(
+            stock=stock, trade_date=d, high_time__isnull=True,
+        ).update(high_time=high_time, low_time=low_time)
 
 
 # 价格 3 位小数（ETF/LOF 报价到 0.001 元，DAT-11）；成交额仍为 2 位
@@ -321,7 +381,7 @@ def _save_minute_bars(stock, df, date_obj, source_name='', freq=1):
             amt = rec.get('成交额')
             rows[dt] = (
                 _dec3(rec['开盘']), _dec3(rec['收盘']), _dec3(rec['最高']), _dec3(rec['最低']),
-                int(vol) if vol is not None and pd.notna(vol) else 0,
+                int(vol) if vol is not None and pd.notna(vol) else None,
                 _dec2(amt) if amt is not None and pd.notna(amt) else None,
             )
         except (KeyError, TypeError, ValueError, ArithmeticError) as e:

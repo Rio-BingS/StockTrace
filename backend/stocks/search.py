@@ -1,35 +1,51 @@
-"""股票代码/名称搜索（A 股全量列表带 30 分钟进程内缓存，从 services 拆出，ARC-01）。"""
+"""股票代码/名称搜索（A 股全量列表带 30 分钟进程内缓存 + 单飞 + 失败冷却 + 超时保护，M11）。"""
 
 import logging
+import threading
 import time
 
 import akshare as ak
 import pandas as pd
 
+from .common.upstream import call_with_deadline
+
 logger = logging.getLogger(__name__)
 
-# A股列表缓存（30分钟过期）
-_stock_list_cache = {'df': None, 'expires': 0}
+# A股列表缓存（30分钟过期；失败冷却 5 分钟，避免反复阻塞请求线程）
+_stock_list_cache = {'df': None, 'expires': 0, 'fail_until': 0}
+_stock_list_lock = threading.Lock()
 _STOCK_LIST_TTL = 1800
+_STOCK_LIST_FAIL_TTL = 300
 
 
 def _get_stock_list():
-    """获取A股全量列表（带缓存）"""
+    """获取A股全量列表（带缓存、单飞锁、失败冷却与超时边界，M11）。"""
     now = time.time()
     if _stock_list_cache['df'] is not None and now < _stock_list_cache['expires']:
         return _stock_list_cache['df']
-    try:
-        df = ak.stock_info_a_code_name()
-        _stock_list_cache['df'] = df
-        _stock_list_cache['expires'] = now + _STOCK_LIST_TTL
-        logger.info("A股列表缓存刷新，共 %s 条", len(df))
-        return df
-    except Exception as e:
-        # 上游边界：akshare 异常类型不固定；有旧缓存用旧缓存，否则返回空表降级
-        logger.warning("获取A股列表失败: %s", e, exc_info=True)
-        if _stock_list_cache['df'] is not None:
+    if now < _stock_list_cache.get('fail_until', 0):
+        return _stock_list_cache['df'] if _stock_list_cache['df'] is not None else pd.DataFrame(columns=['code', 'name'])
+
+    with _stock_list_lock:
+        now = time.time()
+        if _stock_list_cache['df'] is not None and now < _stock_list_cache['expires']:
             return _stock_list_cache['df']
-        return pd.DataFrame(columns=['code', 'name'])
+        if now < _stock_list_cache.get('fail_until', 0):
+            return _stock_list_cache['df'] if _stock_list_cache['df'] is not None else pd.DataFrame(columns=['code', 'name'])
+        try:
+            df = call_with_deadline(ak.stock_info_a_code_name, 'A股列表搜索')
+            _stock_list_cache['df'] = df
+            _stock_list_cache['expires'] = time.time() + _STOCK_LIST_TTL
+            _stock_list_cache['fail_until'] = 0
+            logger.info("A股列表缓存刷新，共 %s 条", len(df))
+            return df
+        except Exception as e:
+            # 上游边界：akshare/超时异常类型不固定；进入 5 分钟失败冷却，有旧缓存沿用旧缓存
+            _stock_list_cache['fail_until'] = time.time() + _STOCK_LIST_FAIL_TTL
+            logger.warning("获取A股列表失败（%ss 内冷却）: %s", _STOCK_LIST_FAIL_TTL, e, exc_info=True)
+            if _stock_list_cache['df'] is not None:
+                return _stock_list_cache['df']
+            return pd.DataFrame(columns=['code', 'name'])
 
 
 def search_stocks(keyword, limit=20):
