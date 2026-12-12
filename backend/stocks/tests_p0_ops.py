@@ -120,7 +120,7 @@ class SchedulerConfigTests(SimpleTestCase):
         jobs = {j.id: j for j in s.get_jobs()}
         self.assertEqual(
             set(jobs),
-            {'preopen_incremental', 'intraday_fetch', 'daily_summary', 'post_close_lagging', 'detector_scan',
+            {'preopen_incremental', 'intraday_fetch', 'daily_summary', 'post_close_lagging',
              'minute_bar_cleanup'},
         )
         for job in jobs.values():
@@ -305,12 +305,12 @@ class HeartbeatAndHealthTests(SimpleTestCase):
         now = dt.now(sch.SCHEDULER_TZ)
         with self.assertLogs('stocks.scheduler', level='WARNING') as cm:
             listener(JobExecutionEvent(EVENT_JOB_ERROR, 'daily_summary', 'default', now, exception=RuntimeError('boom')))
-            listener(JobExecutionEvent(EVENT_JOB_MISSED, 'detector_scan', 'default', now))
+            listener(JobExecutionEvent(EVENT_JOB_MISSED, 'post_close_lagging', 'default', now))
         self.assertTrue(any('daily_summary' in m for m in cm.output))
         runs = sch.read_heartbeat()['last_runs']
         self.assertEqual(runs['daily_summary']['status'], 'error')
         self.assertIn('boom', runs['daily_summary']['error'])
-        self.assertEqual(runs['detector_scan']['status'], 'missed')
+        self.assertEqual(runs['post_close_lagging']['status'], 'missed')
         # 重启后沿用最近结果
         sch.attach_heartbeat(sch.build_scheduler(), mode='process')
         self.assertIn('daily_summary', sch._hb_state['last_runs'])

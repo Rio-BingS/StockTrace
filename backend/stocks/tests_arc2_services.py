@@ -74,10 +74,9 @@ class PublicApiTests(SimpleTestCase):
 
 class DependencyDirectionTests(SimpleTestCase):
     def test_no_cross_package_private_imports(self):
-        """ai/valuation、detector/views、校验命令不再跨包导入私有名（ARC-01 步骤 1）"""
+        """ai/valuation、校验命令不再跨包导入私有名（ARC-01 步骤 1）"""
         targets = {
             'ai/valuation.py': ('services', 'market._cache'),
-            'detector/views.py': ('market._query',),
             'management/commands/validate_market_sources.py': ('stocks.market',),
         }
         for rel, modules in targets.items():
@@ -86,8 +85,8 @@ class DependencyDirectionTests(SimpleTestCase):
                     self.assertFalse(name.startswith('_'), f'{rel}: {module}.{name}')
 
     def test_callers_use_trading_calendar_directly(self):
-        """调度/提醒/探测器直接依赖 trading_calendar，不再绕道 services（ARC-02 收尾）"""
-        for rel in ('scheduler.py', 'alerts.py', 'detector/scan.py', 'detector/signals.py'):
+        """调度/提醒直接依赖 trading_calendar，不再绕道 services（ARC-02 收尾）"""
+        for rel in ('scheduler.py', 'alerts.py'):
             pairs = _imported_names(rel)
             self.assertNotIn(('.services', 'is_trading_day'), pairs, rel)
             self.assertNotIn(('..services', 'is_trading_day'), pairs, rel)

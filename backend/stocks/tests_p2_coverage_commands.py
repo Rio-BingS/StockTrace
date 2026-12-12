@@ -1,5 +1,5 @@
 """OPS-08 覆盖率补齐：管理命令（validate_market_sources / backfill_etf_share_sse /
-fetch_stock_data / run_scheduler / run_detector_scan）。
+fetch_stock_data / run_scheduler）。
 
 上游 akshare 与重活入口 mock 掉，验证命令自身的分支、输出与「只读/幂等」承诺。
 """
@@ -224,19 +224,3 @@ class RunSchedulerCommandTests(TestCase):
             _run('run_scheduler', '--lock-retry', '0')
         rf.assert_called_once()
         self.assertEqual(set(handlers), {signal.SIGTERM, signal.SIGINT})
-
-
-class RunDetectorScanCommandTests(TestCase):
-    def test_lock_busy_and_success(self):
-        with patch('stocks.task_lock.task_lock') as tl, \
-                patch('stocks.detector.scan.run_scan') as scan:
-            tl.return_value.__enter__.return_value = False
-            _, err = _run('run_detector_scan')
-        self.assertIn('任务锁被占用', err)
-        scan.assert_not_called()
-        with patch('stocks.task_lock.task_lock') as tl, \
-                patch('stocks.detector.scan.run_scan',
-                      return_value={'date': '2026-10-09', 'signals': 0}):
-            tl.return_value.__enter__.return_value = True
-            out, _ = _run('run_detector_scan')
-        self.assertIn('"date": "2026-10-09"', out)

@@ -116,7 +116,7 @@ sudo bash /opt/stocktrace/deploy/ufw-cloudflare.sh
 - **Gunicorn 配置不要设 `user=`**，systemd 已是 `User=www`；配置只有 `backend/gunicorn_config.py` 一份（REL-10）
 - Cloudflare SSL 模式：**Full (strict)**，需先配源站证书，见第 5 节
 - 域名：nginx 的 `server_name`、`DJANGO_ALLOWED_HOSTS`、`STOCKTRACE_TRUSTED_ORIGINS` 三处要一致
-- 第一次部署后自选为空，在页面添加股票即自动拉行情；探测器的融资余额等快照要积累约一周
+- 第一次部署后自选为空，在页面添加股票即自动拉行情
 
 ---
 
@@ -151,7 +151,7 @@ echo "$(date -Is) $PREV -> $NEW" | sudo tee -a /var/backups/stocktrace/deploy-hi
 sudo -u www /opt/stocktrace/deploy/stocktrace-backup.sh
 
 # 3) 停服 → 切到新标签 → 装锁文件依赖（先停服再换代码，避免懒加载模块在旧进程里新旧代码混跑）
-#    发版尽量避开 15:00–17:30（收盘汇总与 17:15 探测器）
+#    发版尽量避开 15:00–17:30（收盘汇总与晚到快照预热）
 sudo systemctl stop stocktrace stocktrace-scheduler
 $G fetch --tags origin
 $G checkout --detach "$NEW"
@@ -190,7 +190,7 @@ sudo journalctl -u stocktrace -n 200 --no-pager | grep -i APScheduler    # 应�
   `security.W008`（HTTP→HTTPS 跳转由 Cloudflare/Nginx 完成）；出现其他告警（尤其 W009 SECRET_KEY）先修再继续。
 - `/api/health/` 返回 `"status": "ok"`、`scheduler.alive: true`、各 job 的 `next_run_time`；
   `stocktrace-scheduler` 日志里 `APScheduler 已启动 ...，独立进程 pid=NNN` 出现一次。
-- 发版尽量避开 15:00–17:30（收盘汇总与 17:15 探测器）。
+- 发版尽量避开 15:00–17:30（收盘汇总与晚到快照预热）。
 - `/etc/stocktrace/env` 里若还有 `STOCKTRACE_RUN_SCHEDULER_IN_WEB=1` 要删掉，否则 Web 会继续在进程内跑调度。
 
 ### 2.2 回滚
@@ -251,23 +251,22 @@ sudo systemctl stop stocktrace-scheduler
 ### 调度器运行方式说明（REL-01）
 
 - 调度器不再寄生在 Gunicorn worker 里：worker 被 `max_requests` 回收或重启时会在
-  `graceful_timeout` 后强杀进行中的任务，并让落在重启窗口里的 15:10 / 17:15 定时点被判 misfire 跳过。
+  `graceful_timeout` 后强杀进行中的任务，并让落在重启窗口里的 15:10 / 17:10 定时点被判 misfire 跳过。
 - 现在由 `python manage.py run_scheduler`（`stocktrace-scheduler.service`）前台运行；停止时 SIGTERM，
   等正在执行的任务结束再退出（`TimeoutStopSec=300`）。重启 Web（发版、改 nginx）不再影响调度。
 - 所有任务显式 `timezone=Asia/Shanghai`、`coalesce=True`、`max_instances=1`，并设置 misfire 宽限
-  （盘中 5 分钟任务 240s，08:50 预热 1800s，15:10 汇总 3600s，探测器 1500s，收盘后预热 900s）。
+  （盘中 5 分钟任务 240s，08:50 预热 1800s，15:10 汇总 3600s，收盘后预热 900s）。
   宽限内晚到的任务仍会执行（各任务自带交易日 / 收盘时间守卫）。
 - 任务链逐步容错（REL-08）：15:10 汇总里任一步（日线、提醒、AI 流水清理、快照清理）异常只记带堆栈的
-  日志，不影响后续步骤。探测器 17:15 先检查当日 `industry_ff`/`concept_ff` 快照，缺失则在
-  17:45/18:15/18:45 重试，最后一次降级照跑；当日已有成功扫描记录时重试点直接跳过。
+  日志，不影响后续步骤。
 - 锁文件与心跳文件在 `/run/stocktrace/`（`RuntimeDirectory=`，属主 www，开机清空，不会残留 root 属主的锁）。
   拿不到锁时 run_scheduler 每 60s 重试并记 WARNING。
 - 兼容旧部署：`STOCKTRACE_RUN_SCHEDULER_IN_WEB=1` 时仍在 Web 进程内启动（同一把锁，二者不会同时跑）。
   本地开发 `runserver` 想要定时任务时也用这个变量，或另开终端跑 `python manage.py run_scheduler`。
 - Gunicorn `max_requests` 由 500 调到 20000（`GUNICORN_MAX_REQUESTS`，0 = 不回收），仅作内存泄漏兜底。
 - 局限：任务存储仍是内存（MemoryJobStore），调度进程**停机期间**错过的时间点不会在启动后补跑
-  （超出宽限）。发版尽量避开 15:00–17:30；若错过 15:10 / 17:15，手动执行
-  `python manage.py fetch_stock_data --all` / `python manage.py run_detector_scan`。
+  （超出宽限）。发版尽量避开 15:00–17:30；若错过 15:10 收盘汇总，手动执行
+  `python manage.py fetch_stock_data --all`。
 
 ---
 
@@ -434,7 +433,7 @@ curl -sI -u <user>:<pass> https://<域名>/ | grep -i content-security
 **第 2 步：观察一两天**。没有配上报地址（应用不新增接收接口），违规只出现在浏览器开发者工具 Console，
 形如 `[Report Only] Refused to ... because it violates the following Content Security Policy directive`。
 桌面浏览器打开 DevTools → Console（勾选 Preserve log），逐个走一遍：看板（等一次 60s 轮询）、自选/个股详情
-（K 线与分时图悬停 tooltip）、选股（手动与 AI 选股、AI 点评）、探测器、市场各子页（ETF 详情图表悬停、
+（K 线与分时图悬停 tooltip）、选股（手动与 AI 选股、AI 点评）、市场各子页（ETF 详情图表悬停、
 自定义区间）、设置页（AI 配置保存/测试）、`/admin/` 登录与一个列表页。手机端至少打开看板与 ETF 详情。
 
 - 有违规：记下被拦的指令与地址。确属站点需要的（例如日后接入外部图片）再在 map 里最小放开；
@@ -469,7 +468,7 @@ Report-Only 只报不拦，不影响任何功能。
 
 ## 6. 数据库备份与恢复演练（OPS-01）
 
-`db.sqlite3` 里的市场日度快照、ETF 份额快照、探测器调参流水**只能向前积累、无法重新拉取**，
+`db.sqlite3` 里的市场日度快照、ETF 份额快照**只能向前积累、无法重新拉取**，
 丢了就永久缺口。库开着 WAL，**禁止用 `cp` 备份**（会丢 `-wal` 里未 checkpoint 的写入，
 或拷到撕裂文件）。统一用 `deploy/stocktrace-backup.sh`（`sqlite3 .backup` 在线备份 →
 `integrity_check` 校验 → gzip → 保留最近 N 份 → 可选异地）。
@@ -505,7 +504,7 @@ ls -lh /var/backups/stocktrace/
 systemctl list-timers stocktrace-backup.timer
 ```
 
-定时：每天 **22:00（Asia/Shanghai）**，此时 15:30–21:00 的收盘后预热/快照与 17:15 探测器扫描都已结束；
+定时：每天 **22:00（Asia/Shanghai）**，此时 15:30–21:00 的收盘后预热/快照都已结束；
 `Persistent=true` 保证关机错过时开机补跑。脚本任一步失败都以非 0 退出，unit 会变为 `failed`
 （`systemctl --failed` 可见）。异地 rsync / 钩子失败同样视为失败——异地副本是防整机丢失的唯一手段，不能静默。
 

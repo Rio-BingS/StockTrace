@@ -67,12 +67,6 @@ class CalendarDependencyTests(SimpleTestCase):
             mods = _imported_modules(path)
             self.assertFalse(any(m.startswith('stocks.services') for m in mods), path.name)
 
-    def test_detector_uses_public_calendar_api(self):
-        for name in ('views.py', 'review.py'):
-            mods = _imported_modules(_STOCKS_DIR / 'detector' / name)
-            self.assertFalse(
-                any(m.startswith('stocks.market.snapshots._') for m in mods), name)
-
 
 @patch('stocks.trading_calendar.is_trading_day', side_effect=_fake_is_trading_day)
 class CalendarFunctionTests(SimpleTestCase):

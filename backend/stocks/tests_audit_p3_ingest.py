@@ -8,11 +8,11 @@ from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
 from . import alerts, ingest, scheduler, search
-from .datasources import float_shares, sina
+from .datasources import sina
 from .models import DailyQuote, MinuteBar, PriceAlert, Stock
 
 
@@ -254,23 +254,6 @@ class SinaDirectSearchAndFloatSharesTests(SimpleTestCase):
             self.assertEqual(search.search_stocks('浦发'), [])
             self.assertEqual(search.search_stocks('浦发'), [])
         self.assertEqual(m.call_count, 1)
-
-    def test_float_shares_drops_zero_row_and_parse_error_no_circuit_break(self):
-        text = 'var x=([{"date":"2020-01-01","amount":0},{"date":"2025-01-01","amount":1000}]);'
-        hist = float_shares.parse_share_history(text)
-        self.assertEqual(hist, [(date(2025, 1, 1), 1000 * 1e4)])
-
-        float_shares._cache.clear()
-        float_shares._fail_state.update({'count': 0, 'until': 0.0})
-        bad_resp = MagicMock(text='<html>bad</html>')
-        ok_resp = MagicMock(text='var x=([{"date":"2025-01-01","amount":500}]);')
-        with override_settings(STOCKTRACE_FLOAT_SHARES_ENABLED=True), \
-                patch('stocks.datasources.float_shares.requests.get',
-                      side_effect=[bad_resp, bad_resp, bad_resp, ok_resp]):
-            for code in ('000001', '000002', '000003'):
-                self.assertIsNone(float_shares.fetch_float_share_history(code))
-            # 3 只解析失败不应触发全局熔断，第 4 只仍能正常请求
-            self.assertIsNotNone(float_shares.fetch_float_share_history('600000'))
 
     def test_guarded_on_busy_runs_alert_eval_when_lock_occupied(self):
         ran_main = []

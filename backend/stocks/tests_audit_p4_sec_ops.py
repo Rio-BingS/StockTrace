@@ -138,5 +138,4 @@ class DeployConsistencyTests(SimpleTestCase):
         self.assertLessEqual(web_mem + sched_mem, 1550)
         self.assertIn(f'MemoryMax={sched_mem}M', deploy_md)
         self.assertNotIn('MemoryMax=700M', deploy_md)
-        self.assertIn('industry_ff`/`concept_ff', deploy_md)
         self.assertRegex(env_example, r'(?m)^STOCKTRACE_RUN_DIR=/run/stocktrace\s*$')

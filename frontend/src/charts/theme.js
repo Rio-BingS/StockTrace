@@ -30,7 +30,7 @@ export const BORDER = {
 /** 品牌强调色（与 constants/colors.js 的 ACCENT 同值） */
 export const ACCENT = '#5b9bff'
 
-/** 信息态系列色：非涨跌语义（如探测器维度曲线），不用红绿 */
+/** 信息态系列色：非涨跌语义，不用红绿 */
 export const INFO = '#79c7ff'
 
 /** 多系列对比调色板：首色为品牌蓝，其余为区分色，均避开涨跌红绿（FEX-01） */
@@ -41,12 +41,6 @@ export const INTRADAY = {
   current: '#ffd700',
   peak: '#ff9800',
   valley: '#4fc3f7',
-}
-
-/** 探测器热力图中段色：红=向上微变、绿=向下微变，中段深色=接近 0 */
-export const HEAT = {
-  up: '#3d1e2b',
-  down: '#0f3d2e',
 }
 
 /** ETF 详情：成交额柱（蓝灰）与份额线（琥珀），均非涨跌语义 */

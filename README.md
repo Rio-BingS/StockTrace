@@ -28,17 +28,6 @@
 | `/market/national-etf` | 国家队相关 ETF 观察（研究名单，非官方持仓）与区间资金流 |
 | `/market/etf-radar` | ETF 份额规模、主力流入流出、涨跌榜与定报持有人结构 |
 
-**探测器（`/detector`）**
-
-主动分析型模块：在盘面处于相对平稳区间（滞后窗口 + 迟滞平静判定，量比 0.7~2.5、量能波动收窄、振幅低位）时，监测「量比斜率 / 大单净流入 / 波动率压缩 / 换手率分位 / 融资余额 / 价格与均线关系」等维度的渐进变化；按信息源分组加权投票（同侧权重 ≥1.5、反向 <0.5×、量能强度组只作确认）、连续维持 2 个周期以上才产出信号（分级 高/中/低）。每交易日 17:15 自动扫描，并回看 5 个交易日信号的命中率与相对沪深 300 超额；在线自动调参（`DETECTOR_AUTO_TUNE`）**默认关闭**，仅记录演练审计流水到 `DetectorTuneLog`。页面含信号列表、信号详情（各维度曲线）、板块微变热力图与维度配置状态。
-
-**维度口径与已知边界**（数据诚信红线，不做合成数值）：
-
-- 「换手率分位」：个股用真实换手率（成交量 / 新浪流通股本）的 60 日分位，送转、定增、解禁前后口径连续；取不到股本数据时退回成交量分位并标注「股本数据缺失」；指数无股本概念，用成交量分位作活跃度代理。
-- 「融资余额/北向」仅融资余额口径（北向自 2024-08 停止逐日净买额披露）；融资余额为交易所 T+1 披露、经本站日度快照积累，上线初期约需一周凑齐窗口。
-- 「委比与挂单结构」「板块内分化」两维度因无数据源**暂未启用**（前者需 Level-1 盘口数据，后者需板块成分股横截面，现有日度快照仅含板块净额与涨跌幅）；启用状态与原因在页面「维度与迭代状态」与 `/api/detector/config/` 中可见，待数据源接入后开启。
-- 上游/快照不足的对象当天跳过并记录降级原因（`/api/detector/` 各响应 `meta` 与扫描日志），绝不伪造信号。
-
 行情 API 统一返回 `meta`（来源、源数据日期、抓取时间、缓存状态、免责声明）；未知字段返回 `null`，不伪装为 `0`。
 
 ## 数据边界
@@ -77,9 +66,9 @@ npm run dev                               # http://localhost:5173，/api 代理�
 npm run lint && npm test && npm run build
 ```
 
-目录速览：`backend/stocks/`（models / datasources+ingest+jobs 多源抓取与入库 / tasks 后台拉取 / views/ 接口包 / market/ 行情中心包 / ai/ 与 screener/ AI 与选股包 / detector/ 探测器与回测包 / scheduler 定时任务）；`frontend/src/`（views / components / composables / api / utils）；`deploy/`（VPS 部署模板与 `DEPLOY.md`）。
+目录速览：`backend/stocks/`（models / datasources+ingest+jobs 多源抓取与入库 / tasks 后台拉取 / views/ 接口包 / market/ 行情中心包 / ai/ 与 screener/ AI 与选股包 / scheduler 定时任务）；`frontend/src/`（views / components / composables / api / utils）；`deploy/`（VPS 部署模板与 `DEPLOY.md`）。
 
-定时任务（APScheduler，交易日才跑；生产由独立进程 `python manage.py run_scheduler` 运行）：08:50 盘前增量日线；09–14 点每 5 分钟分钟线；15:10 收盘汇总；15:30–21:00 每 30 分钟日度快照落库与自检告警；17:15 探测器日度扫描，当日快照未落库时 17:45/18:15/18:45 重试（可 `python manage.py run_detector_scan` 手动触发）。
+定时任务（APScheduler，交易日才跑；生产由独立进程 `python manage.py run_scheduler` 运行）：08:50 盘前增量日线；09–14 点每 5 分钟分钟线；15:10 与 17:10 收盘汇总；15:30–21:00 每 30 分钟日度快照落库与自检告警；02:30 分钟线清理。
 
 ## 部署
 

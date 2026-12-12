@@ -1,6 +1,6 @@
 """OPS-08 覆盖率补齐：调度任务守卫、清理任务、文件锁与 Web 内兼容启动。
 
-上游与重活（services/market/detector 入口）一律 mock，只验证调度层自己的判断。
+上游与重活（services/market 入口）一律 mock，只验证调度层自己的判断。
 """
 
 import os
@@ -52,29 +52,6 @@ class JobGuardTests(SimpleTestCase):
                 patch('stocks.market.warm_post_close_lagging') as warm:
             sch._post_close_lagging_job()
         warm.assert_not_called()
-
-    def test_detector_scan_guards(self):
-        with patch.dict(os.environ, {'STOCKTRACE_DETECTOR': 'off'}), \
-                patch('stocks.detector.scan.run_scan') as scan:
-            sch._detector_scan_job()
-        scan.assert_not_called()
-        with patch.dict(os.environ, {'STOCKTRACE_DETECTOR': '1'}):
-            with patch('stocks.trading_calendar.is_trading_day', return_value=False), \
-                    patch('stocks.detector.scan.run_scan') as scan:
-                sch._detector_scan_job()
-            scan.assert_not_called()
-            with patch('stocks.trading_calendar.is_trading_day', return_value=True), \
-                    patch('django.utils.timezone.localtime', return_value=_at(15, 29)), \
-                    patch('stocks.detector.scan.run_scan') as scan:
-                sch._detector_scan_job()
-            scan.assert_not_called()
-            with patch('stocks.trading_calendar.is_trading_day', return_value=True), \
-                    patch('django.utils.timezone.localtime', return_value=_at(17, 15)), \
-                    patch.object(sch, '_detector_dependencies_ready', return_value=(True, 'ready')), \
-                    patch('stocks.detector.scan.run_scan', side_effect=RuntimeError('x')) as scan, \
-                    self.assertLogs('stocks.scheduler', level='ERROR'):
-                sch._detector_scan_job()  # 失败只记日志
-            scan.assert_called_once()
 
     def test_intraday_and_daily_jobs_chain(self):
         with patch('stocks.jobs.fetch_intraday_update') as intraday, \

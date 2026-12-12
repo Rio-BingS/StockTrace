@@ -11,7 +11,7 @@
 | 自选监控（CRUD/分组/持仓盈亏/搜索/K线/分钟图/提醒） | ✅ 稳定运行 |
 | 行情中心（总览/走势/板块/机构/国家队/雷达/两融/持有人） | ✅ 已验收 |
 | AI 分析与条件选股（多服务商加密轮换/异步任务/DSL/AI 翻译与点评） | ✅ 已验收 |
-| 探测器（平静盘面渐进微变监测 + 离线回测 + v2 复盘/演练流水） | ✅ 已验收（`DETECTOR_AUTO_TUNE` 默认关闭） |
+| 探测器（已证伪下线） | 🗑️ 已移除（2026-12-12） |
 | 工程安全、跨进程调度与多维度审核整改（P0+P1+Windows 兼容） | ✅ 已完成（待合并发版与 VPS 部署） |
 | 版本控制/发版流程/CI/lint | ✅ 已建立（版本以 `VERSION` 与 `git describe --tags` 为准） |
 
@@ -28,7 +28,7 @@
 
 **2026-09-07 修复落地**：① 同花顺板块资金流改为 sectors.py 自实现抓取（复用 akshare ths.js 生成 hexin-v + read_html 按现行 11 列解析，页面改版时大声失败并入冷却），不再依赖 akshare 同名封装的列映射；② akshare 钉死 ==1.18.64（1.16.96 缺 fund_etf_scale_sse 会反向破坏份额官方优先，1.18.64 为 VPS 实测全集可用版本）；③ etf_flow 加 push2delay 镜像兜底（push2his 被掐时供当日一根，meta.source 如实标注实际镜像）；④ 行业/概念当日与快照恢复积累，09-07 收盘起 20 日轮动重新凑窗（约 10-03 凑齐首个窗口）。**新坑与守卫**：交易日收盘前手动触发 save_daily_snapshots 会把上一日盘面标成今天（凌晨触发踩坑，已删除 3 行脏数据）——已加 15:30 收盘守卫（trade_date==今天且 <15:30 跳过），与时效门槛语义一致。大盘主力资金流逐日历史仍无替代源，维持快照语义。
 7. **2026-09-05 功能包待部署验证**：快照积累（上条）、价格提醒（`PriceAlert`/`AlertEvent` + 盘中/收盘评估 + 可选 `STOCKTRACE_PUSH_URL` 推送）、持仓成本盈亏（Stock.cost_price/quantity + 看板统计）、选股预设（`/api/screener/presets/`）、AiCallLog 90 天清理。后端 101 测试过；**已部署 VPS 并重启验证**（2026-09-05；当日「快照已落库」后来查明仅本地生效，VPS 上行业/概念/大盘快照当时为 0 行，2026-09-07 才修复——见第 6 条）。**行业 60 日回填未完成**：东财 push2 clist 接口当时持续 502，上游恢复后在 VPS 重跑 `nohup python manage.py backfill_market_snapshots --days 60 > /tmp/backfill.log 2>&1 &` 即可；概念/ETF 份额无上游历史，只能向前积累（约 1 个月凑齐首个 20 日窗口）。
-8. **探测器模块（已演进至 v2 口径 + 离线回测）**：`backend/stocks/detector/` 子包（constants/registry/dimensions/calm/signals/review/scan/views + `backtest/`）+ `/detector` 前端页 + 17:15 日度扫描。口径与边界详见 `CLAUDE.md`「探测器口径与边界」：个股已接新浪流通股本算真实换手率分位；自动调参默认关闭（`DETECTOR_AUTO_TUNE=0`，演练流水进 `DetectorTuneLog`），且已修复复盘基线局部波动率去前视、权重下限 `0.75` 防死锁、5 日非重叠配对检验、个股/指数停牌日历轴对齐与事务外只读复盘。
+8. ~~探测器模块~~ 🗑️ **已于 2026-12-12 彻底移除**：回测证实纯免费日频 OHLCV 与板块净额在该框架下无显著超额预测力且触发率极低，已删除前后端代码、定时扫描任务与相关管理命令，并通过 `0024_remove_detector_models` 迁移清理数据表。
 9. ~~既有测试失败（`test_sina_fallback_when_em_fails`）~~ ✅ 已修复；2026-12-03 同步修复了 `v1.8.1` 发版漏同步 `package.json`、Windows 下 Prettier CRLF（`.gitattributes`）及 9 项 Windows 平台测试兼容问题。
 10. **2026-12-03 多维度审核整改完成**：涵盖前端自选分组 `group` 字段契约/ETF 详情/设置弹窗/空值语义与异步竞态、后端长假复权检测/ETF 快照合并保护/移除调度进程无效内存预热/日历缓存单飞/`push2his` 冷却与取消、LLM 连接层固定 IP 防 DNS 重绑定/推送日志脱敏/REST 写接口与选股 DSL 校验、探测器 `DET-H1~H7` 及 1H2G systemd 内存配额收紧（900M+650M）。
 11. **2026-12-12 深度审计整改完成（`fix/audit-remediation` 分支，待合并与 VPS 部署）**：涵盖前端全局涨跌色优先级防覆盖、KeepAlive 切回恢复与空态/未知值修复、前端依赖安全漏洞清零（`npm audit fix`）；行情中心 ETF 失败不重打时间戳、缓存与 `meta`/`is_live` 解耦、国家队 1d/3d/5d 日期对齐、走势 `ytd` 精确起点、大盘/北向 1d/3d/5d 交易日对齐与缺天披露、板块单飞与可取消翻页；日 K 收盘缺当日换源与高低点自动回填、17:10 补跑、新浪分钟直连、提醒 `is_final`/昨收/除权防护、搜索单飞与禁止 PATCH 改 `code`；LLM 流式总超时与 2MB 响应体上限、`trust_env=False`、生产锁目录统一与 `DEPLOY.md` 同步；探测器超龄 `expired` 终态、回测停牌/新股对齐与复盘/调参回退（含 2 处轻量迁移 `0022`/`0023`）。

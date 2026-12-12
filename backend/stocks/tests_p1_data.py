@@ -535,7 +535,7 @@ class BaoStockLoginFailureTests(SimpleTestCase):
 
 
 class FinalBarReadersTests(TestCase):
-    """DAT-13 收尾：探测器、选股、回看只读已收盘（is_final=True）的日线。"""
+    """DAT-13 收尾：选股与点评只读已收盘（is_final=True）的日线。"""
 
     def setUp(self):
         self.stock = Stock.objects.create(code='600000', name='浦发银行')
@@ -550,25 +550,6 @@ class FinalBarReadersTests(TestCase):
             change_pct=change_pct, volume=100, turnover=Decimal('1000'),
             is_final=is_final,
         )
-
-    def test_detector_context_skips_intraday_bar(self):
-        from datetime import timedelta
-
-        from .detector.dimensions import MIN_PRICE_BARS, build_stock_context
-        start = date(2026, 7, 1)
-        for i in range(MIN_PRICE_BARS):
-            self._bar(start + timedelta(days=i), 10)
-        last_final = start + timedelta(days=MIN_PRICE_BARS - 1)
-        self._bar(last_final + timedelta(days=1), 20, is_final=False)
-        ctx, _ = build_stock_context(self.stock)
-        self.assertEqual(ctx['as_of'], last_final.isoformat())
-        self.assertEqual(len(ctx['close']), MIN_PRICE_BARS)
-        self.assertNotIn(20.0, ctx['close'])
-
-    def test_rolling_mean_not_rounded_to_2_decimals(self):
-        from .detector.dimensions import _rolling_mean_series
-        ma = _rolling_mean_series([1.001, 1.002, 1.004], 3, strict=True)
-        self.assertAlmostEqual(ma[-1], 3.007 / 3)
 
     @patch('stocks.ai.valuation.fetch_valuation_map', new=lambda codes: {})
     def test_screener_uses_latest_final_bar(self):
@@ -590,28 +571,3 @@ class FinalBarReadersTests(TestCase):
         self._bar(date(2026, 9, 4), 11, is_final=False)
         rows = _comment_rows(['600000'])
         self.assertEqual(rows[0]['trade_date'], date(2026, 9, 3))
-
-    def test_review_ignores_intraday_bars(self):
-        from types import SimpleNamespace
-
-        from .detector.review import _stock_outcome
-        self._bar(date(2026, 9, 1), 10)
-        self._bar(date(2026, 9, 2), 10.2)
-        self._bar(date(2026, 9, 3), 12, is_final=False)  # 盘中价不算兑现
-        signal = SimpleNamespace(target_code='600000', trade_date=date(2026, 9, 1),
-                                 score=1.0, direction='up', cycles=2)
-        # 盘中 bar 不计入后续窗口：已收盘的后续行情不满 5 个交易日，保持待回看（ALG-05）
-        with patch('stocks.trading_calendar.is_trading_day', lambda d=None: True):
-            self.assertIsNone(_stock_outcome(signal, {}))
-
-    def test_review_base_must_be_final(self):
-        from types import SimpleNamespace
-
-        from .detector.review import _stock_outcome
-        self._bar(date(2026, 9, 1), 10, is_final=False)
-        for day in range(2, 7):
-            self._bar(date(2026, 9, day), 10.2)
-        signal = SimpleNamespace(target_code='600000', trade_date=date(2026, 9, 1),
-                                 score=1.0, direction='up', cycles=2)
-        with patch('stocks.trading_calendar.is_trading_day', lambda d=None: True):
-            self.assertIsNone(_stock_outcome(signal, {}))

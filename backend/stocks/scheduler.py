@@ -6,8 +6,7 @@ APScheduler 集成到 Django
 2. 盘中每5分钟更新分钟数据（随后评估价格提醒）
 3. 收盘后 15:10 汇总当日日线+分钟（自选库最后一次自动写入；随后评估价格提醒、清理 AI 调用记录与后台任务）
 4. 收盘后 15:30–21:00 每30分钟预热晚到行情缓存并落日度快照（交易日）
-5. 每交易日 17:15 探测器扫描（行业/概念板块快照已在前两轮预热落库后）
-6. 每日 02:30 清理超出保留期的分钟 K 线
+5. 每日 02:30 清理超出保留期的分钟 K 线
 
 运行方式（REL-01）：
 - 生产：独立进程 `python manage.py run_scheduler`（systemd 单元 stocktrace-scheduler），
@@ -305,67 +304,6 @@ def _post_close_lagging_job():
     warm_post_close_lagging()
 
 
-# 探测器依赖的当日快照（REL-08）：17:15 首次尝试，缺快照则每 30 分钟重试，
-# 最后一次（18:45）不再等待，降级照跑（维度自行标记降级）。
-# 只等探测器真正读取的行业/概念板块快照（#14）：大盘资金 market_ff 自指数移出
-# 资金维度（ALG-09）后已无读取方，等它只会在其缺失时把扫描无谓延后到 18:45。
-_DETECTOR_REQUIRED_SNAPSHOTS = ('industry_ff', 'concept_ff')
-_DETECTOR_LAST_ATTEMPT = dt_time(18, 45)
-
-
-def _detector_dependencies_ready(trade_date):
-    """返回 (是否应现在扫描, 原因)。已扫过的当日不重复；快照未齐且非最后一次则延后。"""
-    from .models import DetectorRun, MarketDailySnapshot
-
-    done = DetectorRun.objects.filter(trade_date=trade_date).exclude(status='failed').exists()
-    if done:
-        return False, 'already_done'
-    have = set(MarketDailySnapshot.objects.filter(
-        trade_date=trade_date, kind__in=_DETECTOR_REQUIRED_SNAPSHOTS,
-    ).values_list('kind', flat=True))
-    missing = [k for k in _DETECTOR_REQUIRED_SNAPSHOTS if k not in have]
-    if not missing:
-        return True, 'ready'
-    if timezone.localtime().time() >= _DETECTOR_LAST_ATTEMPT:
-        logger.warning("探测器最后一次尝试：当日快照仍缺 %s，降级扫描", missing)
-        return True, 'degraded'
-    logger.warning("探测器延后：当日快照未落库 %s，30 分钟后重试", missing)
-    return False, 'waiting'
-
-
-def _detector_scan_job():
-    """探测器日度扫描：每交易日 17:15 起（快照已落库、两融 T+1 基本可取）。
-
-    为什么 17:15 独立成任务而不是并入 15:30 预热链：板块快照要等
-    15:30/16:00 两轮预热写完，且融资余额快照只应每天探测一次（深市按日
-    探测有请求成本）；失败只记日志，不影响其他任务。按依赖编排（REL-08）：
-    当日 industry_ff/concept_ff 快照未落库则延后 30 分钟重试，最多 3 次。
-    """
-    if os.environ.get('STOCKTRACE_DETECTOR', '1').lower() in ('0', 'false', 'no', 'off'):
-        return
-    from .trading_calendar import is_trading_day
-
-    if not is_trading_day():
-        logger.debug('非交易日，跳过探测器扫描')
-        return
-    now = timezone.localtime()
-    if now.time() < dt_time(15, 30):
-        # 收盘守卫：与快照落库一致，防止 cron 误触发把上一交易日盘面标成今天
-        logger.debug('未到 15:30 收盘，跳过探测器扫描')
-        return
-
-    ready, _reason = _detector_dependencies_ready(now.date())
-    if not ready:
-        return
-
-    from .detector.scan import run_scan
-
-    try:
-        run_scan()
-    except Exception:  # 边界：扫描失败只记日志，不影响调度器
-        logger.exception('探测器扫描失败')
-
-
 # 任务互斥（REL-04）：与手动拉取、管理命令共用 task_lock 的同名锁。
 # 盘中任务忙则直接跳过（下一轮 5 分钟后再来）；日度任务限时等待，等不到才跳过。
 _INTRADAY_SKIP = 0
@@ -430,7 +368,7 @@ def register_jobs(sched):
         CronTrigger(hour='9-14', minute='*/5', timezone=SCHEDULER_TZ),
         'intraday_fetch', 240)
 
-    # 15:10 首次收盘汇总 + 17:10 补跑（新浪日线常在收盘后归档，赶在 17:15 探测器扫描前补齐，M5）
+    # 15:10 首次收盘汇总 + 17:10 补跑（新浪日线常在收盘后归档，M5）
     add(_guarded(_daily_summary_job, 'stock_quotes', _DAILY_WAIT_SECONDS),
         CronTrigger(hour='15,17', minute=10, timezone=SCHEDULER_TZ),
         'daily_summary', 3600)
@@ -439,12 +377,6 @@ def register_jobs(sched):
     add(_guarded(_post_close_lagging_job, 'market_snapshots', 600),
         CronTrigger(day_of_week='mon-fri', hour='15,16,17,18,19,20,21', minute='0,30', timezone=SCHEDULER_TZ),
         'post_close_lagging', 900)
-
-    # 探测器：交易日 17:15（行业/概念板块快照已在前两轮预热落库）；
-    # 17:45/18:15/18:45 为依赖未齐时的重试点，当日已扫过则直接跳过（REL-08）
-    add(_guarded(_detector_scan_job, 'detector_scan', _DAILY_WAIT_SECONDS),
-        CronTrigger(day_of_week='mon-fri', hour='17-18', minute='15,45', timezone=SCHEDULER_TZ),
-        'detector_scan', 1500)
 
     # 分钟 K 线保留期清理：每日 02:30 低峰执行（PERF-02）
     add(_guarded(_minute_bar_cleanup_job, 'minute_bar_cleanup', _DAILY_WAIT_SECONDS),
@@ -570,7 +502,7 @@ def build_scheduler(scheduler_cls=BackgroundScheduler):
 _STARTED_MSG = (
     "APScheduler 已启动 "
     "(08:50 增量日线 / 09-14 */5 分钟 / 15:10 收盘汇总 / "
-    "15:30-21:00 */30 晚到行情预热 / 17:15 探测器扫描 / 02:30 分钟线清理)"
+    "15:30-21:00 */30 晚到行情预热 / 02:30 分钟线清理)"
 )
 
 

@@ -59,24 +59,6 @@ class ParseDateTests(SimpleTestCase):
             parse_date('2026/09/04', 'end', strict=True)
         self.assertIsNone(parse_date(None, strict=True))
 
-    def test_detector_legacy_helpers_match_lenient_mode(self):
-        """detector/views 的旧实现与 strict=False 结果一致：集成时可直接替换。"""
-        from types import SimpleNamespace
-
-        from .detector import views as dv
-
-        if not (hasattr(dv, '_parse_date') and hasattr(dv, '_positive_int')):
-            self.skipTest('detector/views 已改用 common.params，旧实现已删除')
-        for raw in ('2026-09-04', '2026/09/04', 'x', None):
-            with self.subTest(raw=raw):
-                self.assertEqual(dv._parse_date(raw), parse_date(raw))
-        for raw in (None, '', 'abc', '0', '-1', '5', '500'):
-            with self.subTest(raw=raw):
-                params = {} if raw is None else {'page': raw}
-                req = SimpleNamespace(query_params=params)
-                self.assertEqual(dv._positive_int(req, 'page', 1), positive_int(params, 'page', 1))
-                self.assertEqual(dv._positive_int(req, 'page', 1, 100), positive_int(params, 'page', 1, 100))
-
 
 class EnvelopeTests(SimpleTestCase):
     def test_default_order(self):

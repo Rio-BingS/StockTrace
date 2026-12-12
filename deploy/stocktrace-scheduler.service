@@ -19,7 +19,7 @@ Environment=PYTHONUNBUFFERED=1
 ExecStart=/opt/stocktrace/backend/venv/bin/python manage.py run_scheduler
 Restart=always
 RestartSec=10
-# 停止时先 SIGTERM，run_scheduler 等在跑任务（分钟线循环/探测器扫描）结束再退出
+# 停止时先 SIGTERM，run_scheduler 等在跑任务（分钟线循环/收盘汇总）结束再退出
 KillSignal=SIGTERM
 TimeoutStopSec=300
 # 1H2G：与 gunicorn(900M) 分开计量，合计 1550M 给系统留足 ~500M 余量。

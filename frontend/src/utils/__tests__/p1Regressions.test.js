@@ -36,9 +36,8 @@ test('FE-H4：SectorFlowStage 正确映射 20d 且 SectorInsights/MarketSectors 
   assert.match(sectors, /formatRate\(summary\.breadth_pct\)/)
 })
 
-test('FE-H5：useAsync/DetectorSignalDetail/AlertPanel/StockDetail/Screener 接入请求守卫与取消', () => {
+test('FE-H5：useAsync/AlertPanel/StockDetail/Screener 接入请求守卫与取消', () => {
   assert.match(read('composables/useAsync.js'), /onDeactivated/)
-  assert.match(read('components/DetectorSignalDetail.vue'), /createRequestGuard/)
   assert.match(read('components/AlertPanel.vue'), /createRequestGuard/)
   assert.match(read('views/StockDetail.vue'), /createRequestGuard/)
   assert.match(read('views/Screener.vue'), /manualGuard/)
@@ -57,6 +56,5 @@ test('M16 与空态：KeepAlive 切回恢复且失败态不叠加空态', () => 
   assert.match(read('views/MarketSectors.vue'), /!items\.length && !loading && !error/)
   assert.match(read('views/MarketNationalEtf.vue'), /!items\.length && !loading && !error/)
   assert.match(read('views/MarketNationalEtf.vue'), /r\.total_main_net != null/)
-  assert.match(read('views/Detector.vue'), /!loadingSignals && !signalsError/)
   assert.match(read('views/Settings.vue'), /v-else-if="!errorMsg"/)
 })

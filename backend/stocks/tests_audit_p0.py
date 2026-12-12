@@ -128,14 +128,10 @@ class EtfSnapshotMergeAndVerifyTests(TestCase):
             missing = snapshots.verify_daily_snapshots(trade_date=d)
         self.assertEqual(missing, [MarketDailySnapshot.KIND_ETF_SHARE])
 
-    def test_merge_market_ff_and_margin_do_not_synthesize_zero_for_missing_side(self):
+    def test_merge_market_ff_does_not_synthesize_zero_for_missing_side(self):
         merged = snapshots.merge_market_ff_rows({
             '1.000001': {'2026-09-07': {'main_net': 100.0, 'small_net': 10.0}},
             '0.399001': {'2026-09-07': {'main_net': 50.0, 'small_net': None}},
         })
         self.assertEqual(merged['2026-09-07']['main_net'], 150.0)
         self.assertIsNone(merged['2026-09-07']['small_net'])
-
-        m_row = snapshots.margin_snapshot_row(date(2026, 9, 7), {'total': 10.0, 'rz': 9.0}, {'total': None, 'rz': None})
-        self.assertIsNone(m_row['total'])
-        self.assertIsNone(m_row['rz'])

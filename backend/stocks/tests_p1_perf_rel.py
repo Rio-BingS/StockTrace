@@ -225,7 +225,6 @@ class GuardedJobTests(_TmpRunDirMixin, SimpleTestCase):
         self.assertEqual(jobs['daily_summary'].func.lock_name, 'stock_quotes')
         self.assertGreater(jobs['daily_summary'].func.lock_wait, 0)
         self.assertEqual(jobs['preopen_incremental'].func.lock_name, 'stock_quotes')
-        self.assertEqual(jobs['detector_scan'].func.lock_name, 'detector_scan')
         self.assertEqual(jobs['post_close_lagging'].func.lock_name, 'market_snapshots')
 
     def test_guarded_skips_when_busy_and_runs_when_free(self):
@@ -254,14 +253,6 @@ class GuardedJobTests(_TmpRunDirMixin, SimpleTestCase):
         from io import StringIO
 
         from django.core.management import CommandError, call_command
-
-        err = StringIO()
-        with mock.patch('stocks.detector.scan.run_scan') as rs, \
-                mock.patch('stocks.task_lock.TaskLock.acquire', return_value=False) as acq:
-            call_command('run_detector_scan', stderr=err)
-        rs.assert_not_called()
-        self.assertIn('任务锁被占用', err.getvalue())
-        self.assertEqual(acq.call_count, 1)
 
         out = StringIO()
         with mock.patch('stocks.management.commands.fetch_stock_data.task_lock') as tl, \
@@ -293,7 +284,7 @@ class SchedulerStartWhitelistTests(_TmpRunDirMixin, SimpleTestCase):
         self.assertTrue(self._should(['manage.py', 'runserver'], {'RUN_MAIN': 'true'}))
         self.assertFalse(self._should(['manage.py', 'runserver'], {}))  # reloader 父进程
         for cmd in ('fetch_stock_data', 'backfill_market_snapshots', 'validate_market_sources',
-                    'run_detector_scan', 'run_scheduler', 'shell', 'migrate'):
+                    'run_scheduler', 'shell', 'migrate'):
             self.assertFalse(self._should(['manage.py', cmd], {'RUN_MAIN': 'true'}), cmd)
         self.assertFalse(self._should(['/opt/venv/bin/gunicorn'], {'STOCKTRACE_RUN_SCHEDULER_IN_WEB': '0'}))
         self.assertFalse(self._should(['/opt/venv/bin/gunicorn'], {'STOCKTRACE_SCHEDULER': '0'}))

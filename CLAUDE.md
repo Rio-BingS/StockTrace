@@ -30,7 +30,6 @@ DJANGO_DEBUG=true python manage.py test stocks     # 全部测试（调度器自
 DJANGO_DEBUG=true python manage.py validate_market_sources  # 只读上游字段/数据源审计，不写库
 python -m ruff check .                  # lint（规则见 backend/ruff.toml，含 E4/E7/E9/F/BLE001/G004/TRY400 等）
 DJANGO_DEBUG=true python manage.py fetch_stock_data --all # 手动拉自选行情（默认轻量；--days N 分钟线回溯 N 个交易日，上限 5；失败时非零退出）
-DJANGO_DEBUG=true python manage.py run_detector_scan     # 手动触发探测器扫描（幂等；非交易日/收盘前如实跳过）
 
 cd frontend
 npm run dev        # 5173，/api 代理到 localhost:8000（VITE_API_TARGET 可覆盖）
@@ -41,12 +40,11 @@ npm run lint && npm test && npm run build   # eslint + prettier + node:test + �
 
 | 层 | 位置 |
 |---|---|
-| 模型 | `backend/stocks/models.py`（Stock / DailyQuote / MinuteBar / MarketDailySnapshot / PriceAlert / AiProvider / AiJob / DetectorSignal / DetectorTuneLog 等） |
-| 自选行情抓取（多源降级） | `backend/stocks/datasources/` 包（四个上游适配器 + `chain` 优先级/failover：EastMoney→Sina→BaoStock→Tencent + `float_shares`）；`ingest.py`（日 K/分钟 bar 入库、复权检测、高低点时间）；`jobs.py`（单股/批量拉取与定时入口）；`search.py`（代码/名称搜索）；`trading_calendar.py`（全项目唯一交易日历） |
+| 模型 | `backend/stocks/models.py`（Stock / DailyQuote / MinuteBar / MarketDailySnapshot / PriceAlert / AiProvider / AiJob 等） |
+| 自选行情抓取（多源降级） | `backend/stocks/datasources/` 包（四个上游适配器 + `chain` 优先级/failover：EastMoney→Sina→BaoStock→Tencent）；`ingest.py`（日 K/分钟 bar 入库、复权检测、高低点时间）；`jobs.py`（单股/批量拉取与定时入口）；`search.py`（代码/名称搜索）；`trading_calendar.py`（全项目唯一交易日历） |
 | 后台拉取线程 | `backend/stocks/tasks.py`（异步 + fetch-status 轮询）+ `task_lock.py`（跨进程 flock） |
 | 行情中心 | `backend/stocks/market/` 包：`_cache`（TTL+交易日历保鲜+单飞）/`_sources`（冷却+failover）/`_query`/`periods`（**统一区间解析**）+ `indices`/`flows`/`sectors`/`etf`/`etf_flow`/`institutions`/`sentiment`/`margin_stock`/`snapshots`/`holders`/`overview` |
 | AI 与选股 | `backend/stocks/ai/` 包（`crypto` Fernet 独立加密、`llm` 连接层固定 IP 防 DNS 重绑定、`throttle` 额度限流、`jobs` 落库异步队列、`prompts`、`valuation`、`views`）；`backend/stocks/screener/` 包（结构化条件 DSL `engine` + 内置策略 `strategies`） |
-| 探测器（一级模块） | `backend/stocks/detector/` 包：`constants`/`registry`/`dimensions`/`calm`/`signals`/`review`/`scan`/`views` + `backtest/` 离线回测子包；平静盘面监测渐进微变，17:15 日度扫描 |
 | 调度器与安全中间件 | `backend/stocks/scheduler.py`（APScheduler + 独立进程 `run_scheduler` + 文件锁与心跳）；`backend/StockTrace/middleware.py`（`ApiOriginCheckMiddleware` 防跨站写请求） |
 | REST + 页面 | `backend/stocks/views/` 包（`watchlist`/`market`/`alerts`/`presets`/`groups`）、`urls.py`；共用工具 `stocks/common/`；前端 `frontend/src/views/` `components/` `composables/` `utils/` |
 | 前端 API 封装 | `frontend/src/api/stocks.js`（axios baseURL `/api`，含外壳解包 `envelope.js`） |
@@ -68,14 +66,6 @@ npm run lint && npm test && npm run build   # eslint + prettier + node:test + �
 | `market/`、`etf-radar/`、`national-etf/` | 当日快照 | 份额变化与 5/10/20 日轮动**需日度快照积累（二期，勿伪造）** |
 
 所有行情响应带 `meta`（available/source/source_data_date/data_as_of/fetched_at/cache_status/disclaimer）；缓存是交易日历感知的：非交易时段只要缓存已覆盖最近已完成交易日收盘就算新鲜，不重拉上游。
-
-## 探测器口径与边界（改 detector/ 前必读）
-
-- **数据诚信**：维度只用真实上游/本站快照推导；`委比与挂单结构`（无盘口数据源）、`板块内分化`（快照缺成分股横截面）两维度在 `registry.py` 显式 `enabled=False` 并写明原因，**不得用代理值冒充**，接入数据源后再开启。
-- **换手率分位**：个股＝真实换手率（成交量 / 新浪 getAmountBySymbol 流通股本，`datasources/float_shares.py`）的 60 日分位；股本取不到时退回成交量分位，note 标「股本数据缺失」，量价断层时暂停（ALG-13）；指数为成交量分位的活跃度代理。
-- **融资余额**：交易所 T+1 披露，`MarketDailySnapshot` 新 kind `margin` 由探测器扫描落库（只写沪深同日齐全行）；北向自 2024-08 停止逐日披露，维度如实仅融资余额口径。
-- **平静参数不参与自动迭代**：`DETECTOR_AUTO_TUNE` 默认关闭（仅写 `DetectorTuneLog` 演练流水）；开启后 review 只按非重叠 5 日块配对显著性检验调整维度权重 `[0.75, 2.0]`（防两组投票死锁）与噪声闸门 `noise_pct`；调平静闸门会让扫描宇宙随命中率漂移（正反馈失控），只能人工改。
-- 信号 `trade_date` 跟随数据自身日期（`ctx.as_of`），上游晚到不冒充扫描当天；扫描幂等（信号/run 行按日期覆盖），只读复盘计算在 SQLite 写事务外完成，回看只处理 `review_hit` 为 null 的行。
 
 ## 不变量与红线（违反=事故）
 

@@ -403,7 +403,6 @@ class IndexConstraintTests(TestCase):
             (m.MarketDailySnapshot, 'uniq_snapshot_kind_day'),
             (m.DailyQuote, 'uniq_quote_stock_day'),
             (m.MinuteBar, 'uniq_minutebar_stock_dt'),
-            (m.DetectorSignal, 'uniq_signal_target_day'),
         ]:
             self.assertIn(cname, names(model, 'constraints'))
             self.assertEqual(model._meta.unique_together, ())

@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { useAsync } from '../../composables/useAsync.js'
 import { FLOW_PERIODS, FLOW_PERIODS_WITH_CUSTOM, NORTH_PERIODS } from '../../constants/periods.js'
-import { dirText, SEVERITY_LABEL } from '../../constants/labels.js'
 import { axisLabel, tooltip } from '../../charts/theme.js'
 
 function deferred() {
@@ -90,12 +89,10 @@ test('useAsync：KeepAlive 切出中止后，切回时以原参数自动重拉�
   assert.equal(calls.length, 2)
 })
 
-test('区间选项与标签常量', () => {
+test('区间选项与图表主题工具', () => {
   assert.equal(FLOW_PERIODS.at(-1)[0], 'ytd')
   assert.equal(FLOW_PERIODS_WITH_CUSTOM.at(-1)[0], 'custom')
   assert.deepEqual(NORTH_PERIODS.map((p) => p[0]).slice(-2), ['1y', 'ytd'])
-  assert.equal(SEVERITY_LABEL.high, '高')
-  assert.equal(dirText('down'), '↓')
   assert.equal(tooltip({ trigger: 'axis' }).trigger, 'axis')
   assert.equal(axisLabel({ fontSize: 10 }).fontSize, 10)
 })

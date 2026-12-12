@@ -4,13 +4,13 @@
 两层锁：
 1. 进程内 threading.Lock（按名单例）——同进程的请求线程、后台线程、进程内调度互斥；
 2. fcntl.flock 文件锁 <STOCKTRACE_RUN_DIR>/task-<name>.lock——Web 进程、独立调度进程、
-   管理命令（fetch_stock_data / run_detector_scan）之间互斥。进程退出（含被强杀）时内核自动释放。
+   管理命令（fetch_stock_data）之间互斥。进程退出（含被强杀）时内核自动释放。
 
 acquire(timeout)/release 可以在不同线程调用：请求线程非阻塞取锁后把锁交给后台线程，
 由后台线程在任务结束时释放（threading.Lock 允许跨线程 release）。
 锁目录不可用（权限/不存在且无法创建）或平台无 fcntl 时退化为仅进程内锁，并记 WARNING。
 
-已用锁名：stock_quotes（自选行情写入）、detector_scan、market_snapshots、minute_bar_cleanup。
+已用锁名：stock_quotes（自选行情写入）、market_snapshots、minute_bar_cleanup。
 """
 
 import logging
