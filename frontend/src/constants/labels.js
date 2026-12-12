@@ -5,6 +5,7 @@ export const STATUS_LABEL = {
   active: '维持中',
   confirmed: '已兑现',
   missed: '未兑现',
+  expired: '已过期',
 }
 
 export function dirText(direction) {

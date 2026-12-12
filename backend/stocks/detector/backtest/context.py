@@ -55,16 +55,39 @@ def margin_window(margin_rows, margin_dates, as_of, calendar, n=MARGIN_CONTEXT_D
     return margin_series(visible, margin_rows[0][0], as_of, calendar, n=n)
 
 
+def _align_win_to_calendar(win, calendar, ctx_bars):
+    """按交易日历在停牌/缺失交易日补 None 行，与生产 dimensions._align_price_items 对齐（M15）。"""
+    if not win or calendar is None:
+        return win
+    first_d, last_d = win[0]['date'], win[-1]['date']
+    start_idx = calendar.index_of(first_d)
+    end_idx = calendar.index_of(last_d)
+    if start_idx is None or end_idx is None or end_idx < start_idx:
+        return win
+    axis = calendar.isos[max(start_idx, end_idx - ctx_bars + 1): end_idx + 1]
+    by_date = {it['date']: it for it in win}
+    return [
+        by_date.get(d) or {
+            'date': d, 'open': None, 'high': None, 'low': None,
+            'close': None, 'volume': None, 'amount': None,
+        }
+        for d in axis
+    ]
+
+
 def build_ctx(kind, code, name, items, i, *, ctx_bars=DEFAULT_CTX_BARS, share_hist=None,
               margin_rows=None, margin_dates=None, calendar=None):
     """items[i] 为 T 日；只切 items[:i+1] 的尾部，物理上拿不到 T 之后的数据。"""
     win = items[max(0, i - ctx_bars + 1): i + 1]
+    if calendar is not None:
+        win = _align_win_to_calendar(win, calendar, ctx_bars)
     ctx = _price_ctx(kind, code, name, win)
     if kind == 'stock':
         ctx['amount'] = [it.get('amount') for it in win]
         ctx['float_shares'] = shares_on_dates(share_hist, ctx['dates']) if share_hist else None
+        ctx['listing_date'] = _listing_date(share_hist)
         ctx['volume_adj'], ctx['volume_basis'] = adjusted_volume_series(
-            ctx, listing_date=_listing_date(share_hist),
+            ctx, listing_date=ctx['listing_date'],
         )
     elif kind == 'index':
         ctx['volume_adj'] = list(ctx['volume'])

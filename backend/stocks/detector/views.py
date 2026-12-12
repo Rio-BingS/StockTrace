@@ -167,8 +167,10 @@ def detector_signals(request):
                 )
             qs = qs.filter(**{field: value})
 
+    total_available = None
     if all_dates and trade_date is None:
-        qs = qs.order_by('-trade_date')[:300]
+        total_available = qs.count()
+        qs = qs.order_by('-trade_date', '-score', 'id')[:300]
     rows = [_signal_row(s) for s in qs]
     if not all_dates and trade_date is None and latest_run is not None:
         rows.sort(key=lambda r: r['score'], reverse=True)
@@ -185,6 +187,9 @@ def detector_signals(request):
         'by_direction': {},
         'by_status': {},
     }
+    if total_available is not None:
+        summary['total_available'] = total_available
+        summary['truncated'] = total_available > len(rows)
     for row in rows:
         summary['by_severity'][row['severity']] = summary['by_severity'].get(row['severity'], 0) + 1
         summary['by_direction'][row['direction']] = summary['by_direction'].get(row['direction'], 0) + 1

@@ -412,14 +412,29 @@ def load_margin_series(index_as_of, n=MARGIN_CONTEXT_DAYS):
     if isinstance(index_as_of, str):
         index_as_of = _date.fromisoformat(index_as_of)
     kind = MarketDailySnapshot.KIND_MARGIN
-    known = list(
-        MarketDailySnapshot.objects.filter(kind=kind, trade_date__lt=index_as_of)
-        .order_by('-trade_date').values_list('trade_date', flat=True)[:1]
-    )
-    prev = trading_day_axis(index_as_of - timedelta(days=1), 1, known)
-    if not prev:
+    from .. import trading_calendar
+
+    # 从 T-1 往回找首个交易日：遇到日历判定未知（None）的非周末日，直接返回未知，
+    # 绝不跳过未知工作日去拿更早快照冒充 T-1
+    prev_day = None
+    day = index_as_of - timedelta(days=1)
+    for _ in range(AXIS_CALENDAR_BUFFER + 10):
+        if day.weekday() >= 5:
+            day -= timedelta(days=1)
+            continue
+        try:
+            verdict = trading_calendar.is_trading_day(day)
+        except Exception:  # noqa: BLE001 日历异常视为未知
+            verdict = None
+        if verdict is None:
+            return [], None
+        if verdict is True:
+            prev_day = day
+            break
+        day -= timedelta(days=1)
+    if prev_day is None:
         return [], None
-    rows = _snapshot_axis_rows(kind, n, end_date=prev[0], before=index_as_of)
+    rows = _snapshot_axis_rows(kind, n, end_date=prev_day, before=index_as_of)
     items, margin_as_of = [], None
     for trade_date, payload in rows:
         row = (payload or [None])[0] if payload else None
@@ -432,8 +447,8 @@ def load_margin_series(index_as_of, n=MARGIN_CONTEXT_DAYS):
         if value is not None:
             margin_as_of = trade_date.isoformat()
     # 末点之后（T−1 未披露）时轴末点仍保留为 None：维度据此如实不可用
-    if rows and rows[-1][0] != prev[0]:
-        items.append({'date': prev[0].isoformat(), 'rz': None, 'total': None})
+    if rows and rows[-1][0] != prev_day:
+        items.append({'date': prev_day.isoformat(), 'rz': None, 'total': None})
     return items, margin_as_of
 
 

@@ -374,10 +374,11 @@ class ReviewTests(TestCase):
             q.save()
             return q
 
-        # 历史：交替 -0.2%/-0.6%（或 +0.6%/+0.2%）的稳步漂移，σ20≈0.2
+        # 历史：交替 -0.2%/-0.6%（或 +0.6%/+0.2%）的稳步漂移，σ20≈0.2；
+        # 50 根保证跳过前 20 根无局部 σ20 的起点后仍有 ≥20 个有效基线窗口
         steps = [-0.2, -0.6] if history == 'down' else [0.6, 0.2]
         closes = [10.0]
-        for i in range(40):
+        for i in range(50):
             closes.append(closes[-1] / (1 + steps[i % 2] / 100))
         closes.reverse()  # closes[-1] == 10 落在信号日
         for i, close in enumerate(closes[:-1]):

@@ -469,16 +469,19 @@ class DetectorSignal(models.Model):
         (DIRECTION_DOWN, '向下微变'),
     ]
     # watching: 周期 1（刚满足投票，尚不构成「维持」）；active: 周期 ≥2；
-    # confirmed/missed: 5 日回看后兑现/未兑现（由 review 步骤推进）。
+    # confirmed/missed: 5 日回看后兑现/未兑现（由 review 步骤推进）；
+    # expired: 超过回看年龄上限仍无法判定（如停牌/自选被删/快照缺口），退出维持中且不计入命中率（M14）。
     STATUS_WATCHING = 'watching'
     STATUS_ACTIVE = 'active'
     STATUS_CONFIRMED = 'confirmed'
     STATUS_MISSED = 'missed'
+    STATUS_EXPIRED = 'expired'
     STATUS_CHOICES = [
         (STATUS_WATCHING, '观察中'),
         (STATUS_ACTIVE, '维持中'),
         (STATUS_CONFIRMED, '已兑现'),
         (STATUS_MISSED, '未兑现'),
+        (STATUS_EXPIRED, '已过期'),
     ]
     SEVERITY_HIGH = 'high'
     SEVERITY_MEDIUM = 'medium'
@@ -543,7 +546,7 @@ class DetectorSignal(models.Model):
                 condition=models.Q(severity__in=['high', 'medium', 'low']), name='detsig_severity_valid',
             ),
             models.CheckConstraint(
-                condition=models.Q(status__in=['watching', 'active', 'confirmed', 'missed']),
+                condition=models.Q(status__in=['watching', 'active', 'confirmed', 'missed', 'expired']),
                 name='detsig_status_valid',
             ),
             models.CheckConstraint(

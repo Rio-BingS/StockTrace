@@ -143,19 +143,24 @@ def _stale_reason(ctx, trade_date):
     return ''
 
 
-def _warm_review_sources():
+def _warm_review_sources(trade_date=None):
     """回看前把指数日线拉进缓存，让 review_pending 在事务内不再触网。
 
     个股/板块的兑现判定只读本地表；指数回看要上游日线，相对基准超额要沪深300
     日线（与 review._index_outcome / _benchmark_bars 同一 days 参数即同一缓存键）。
+    加年龄过滤与 review.prepare_pending_reviews 保持一致，避免过期卡死行反复预热（M14）。
     失败无妨：事务内会再试一次，指数如实跳过、超额留空。
     """
+    from datetime import timedelta
+
     from ..market import indices
 
     pending = DetectorSignal.objects.filter(
         status=DetectorSignal.STATUS_ACTIVE,
         review_hit__isnull=True,
     )
+    if trade_date is not None:
+        pending = pending.filter(trade_date__gte=trade_date - timedelta(days=review.REVIEW_MAX_AGE_DAYS))
     codes = set(pending.filter(target_kind='index').values_list('target_code', flat=True))
     # 任何待回看信号都要算相对沪深300 的超额（#12），基准一并预热
     if codes or pending.exists():
@@ -417,7 +422,7 @@ def run_scan(trade_date=None, calendar=None):
     if not any(t['kind'] in matrix for t in targets) and targets:
         message_parts.append('板块快照缺失，本轮无板块对象')
 
-    _warm_review_sources()
+    _warm_review_sources(trade_date=trade_date)
     # 只读复盘计算（含 160 日快照反序列化与可能的新浪指数/基准 HTTP 请求）放到写事务之外，
     # 避免持有 SQLite 排他写锁期间阻塞 Gunicorn 写请求（DET-H7）
     prepared_outcomes, review_note = review.prepare_pending_reviews(trade_date, **cal_kwargs)

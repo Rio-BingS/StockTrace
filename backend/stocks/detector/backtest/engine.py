@@ -47,7 +47,7 @@ REVIEW_BEFORE_BARS = SIGMA_WINDOW + BASELINE_DAYS + REVIEW_LOOKBACK + 1
 DEFAULT_SAMPLE = 40
 DEFAULT_SEED = 20261011  # 与原型抽样种子一致，便于对照
 # 2：上下文/两融/量能与生产对齐（250 根、两融交易日轴 T−1、volume_adj）
-ROWS_FORMAT_VERSION = 2
+ROWS_FORMAT_VERSION = 3
 _CODE_RE = re.compile(r'^(sh|sz|bj)\d{6}$')
 
 

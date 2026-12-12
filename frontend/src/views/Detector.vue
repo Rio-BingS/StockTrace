@@ -696,6 +696,10 @@ tbody tr.selected {
   color: var(--danger);
   background: var(--danger-bg);
 }
+.status.expired {
+  color: var(--text-muted);
+  background: var(--surface-inset);
+}
 .empty-hint {
   background: var(--surface-1);
   border: 1px dashed var(--border-strong);

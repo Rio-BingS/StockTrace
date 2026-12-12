@@ -176,6 +176,7 @@ def _baseline(bars, direction, thr=None, base_is_open=True, calendar=None):
     first_start = max(0, last_start - BASELINE_DAYS + 1)
     closes = [c for _d, _o, c in bars]
     max_span_days = (REVIEW_LOOKBACK + off) * 3
+    use_global_cal = calendar is None and not any(b[0].weekday() >= 5 for b in bars)
     hits = total = 0
     for s in range(first_start, last_start + 1):
         span = bars[s + 1:s + 1 + off + REVIEW_LOOKBACK]
@@ -185,13 +186,28 @@ def _baseline(bars, direction, thr=None, base_is_open=True, calendar=None):
             expected = _next_trading_days(bars[s][0], REVIEW_LOOKBACK + off, calendar=calendar)
             if expected is None or [b[0] for b in span] != expected:
                 continue
+        elif use_global_cal:
+            # 生产复盘（真实交易日序列）同样优先走全局日历跳过停牌窗口；日历未知时退回跨度粗判
+            expected = _next_trading_days(bars[s][0], REVIEW_LOOKBACK + off)
+            if expected is not None:
+                if [b[0] for b in span] != expected:
+                    continue
+            elif (span[-1][0] - bars[s][0]).days > max_span_days:
+                continue
         elif (span[-1][0] - bars[s][0]).days > max_span_days:
             continue
         window = span[off:]
         base = span[0][1] if base_is_open else span[0][2]
         if not base or any(c is None for _d, _o, c in window):
             continue
-        local_thr = thr if thr is not None else _threshold(_sigma(closes[:s + 1]))
+        if thr is not None:
+            local_thr = thr
+        else:
+            local_sigma = _sigma(closes[:s + 1])
+            # 局部 σ 不足 21 根时跳过，不混用固定 HIT_PCT 口径污染基线
+            if local_sigma is None:
+                continue
+            local_thr = _threshold(local_sigma)
         hit, _d, _m = _judge(base, [(d, c) for d, _o, c in window], direction, local_thr)
         hits += hit
         total += 1
@@ -403,6 +419,21 @@ def prepare_pending_reviews(scan_date, calendar=None):
     return outcomes, None
 
 
+def expire_stale_active_signals(scan_date, now=None):
+    """超过 REVIEW_MAX_AGE_DAYS 仍无法回看的 active 信号转为终态 expired，保留 review_hit=None（M14）。"""
+    cutoff = scan_date - timedelta(days=REVIEW_MAX_AGE_DAYS)
+    now = now or timezone.now()
+    return DetectorSignal.objects.filter(
+        status=DetectorSignal.STATUS_ACTIVE,
+        review_hit__isnull=True,
+        trade_date__lt=cutoff,
+    ).update(
+        status=DetectorSignal.STATUS_EXPIRED,
+        reviewed_at=now,
+        updated_at=now,
+    )
+
+
 def apply_prepared_reviews(scan_date, configs, outcomes, note=None, calendar=None):
     """把已算好的复盘结果落库并执行调参（纯 DB 写入，无网络/重型快照解析，DET-H7）。"""
     if note:
@@ -411,6 +442,7 @@ def apply_prepared_reviews(scan_date, configs, outcomes, note=None, calendar=Non
     reviewed, hits = 0, 0
     baselines = []
     now = timezone.now()
+    expired_count = expire_stale_active_signals(scan_date, now=now)
     for sig, outcome in outcomes:
         hit = outcome['hit']
         sig.review_hit = hit
@@ -443,6 +475,7 @@ def apply_prepared_reviews(scan_date, configs, outcomes, note=None, calendar=Non
     return {
         'reviewed': reviewed,
         'hits': hits,
+        'expired': expired_count,
         'hit_rate': round(hits / reviewed, 3) if reviewed else None,
         'baseline_rate': round(sum(baselines) / len(baselines), 3) if baselines else None,
         'adjustments': adjustments,
@@ -708,14 +741,24 @@ def tune_dims(scan_date, configs, calendar=None):
 
     返回 (adjustments, stats)：adjustments 为已生效（开关开启）的调整；stats 为
     每个有样本维度的统计（无论开关、无论是否显著，供 summary/日志）。
+    遍历全部 configs：某维度样本出窗不足或不显著时，若参数偏离默认值超过最小变动，
+    按 eff=0 回退到默认值，兑现「出窗默认回退」承诺、防止粘滞吸收态。
     """
     apply = _auto_tune_enabled()
     source = DetectorTuneLog.SOURCE_AUTO if apply else DetectorTuneLog.SOURCE_DRY_RUN
     adjustments, stats = [], []
     samples_map = _dim_samples(scan_date, calendar=calendar)
-    for key, pairs in sorted(samples_map.items()):
-        stat = _dim_stat(key, pairs)
-        stats.append(stat)
+    all_keys = sorted(set(configs.keys()) | set(samples_map.keys()))
+    for key in all_keys:
+        pairs = samples_map.get(key) or []
+        if pairs:
+            stat = _dim_stat(key, pairs)
+            stats.append(stat)
+        else:
+            stat = {
+                'dim': key, 'samples': 0, 'hit_rate': None, 'baseline': None,
+                'excess': 0.0, 'prob_above': 0.5,
+            }
         entry = _adjust_dim(key, stat, configs, apply=apply)
         if not entry:
             continue
@@ -749,29 +792,28 @@ def _tune_param_for(params):
 def _adjust_dim(key, stat, configs, apply=True):
     """按维度超额命中率计算目标权重与闸门参数（有界、向默认值收缩、显著才调）。
 
-    返回 None（不显著/样本不足/无变化）或 dict(dim, changes, reason, ...)。
+    当样本不足或检验不显著时目标值取默认值（eff=0）：若当前参数本就等于默认值则
+    返回 None；若之前曾被调偏，则回退到默认值（防出窗后卡死在粘滞吸收态）。
     apply=False 时只计算，不写 DetectorDimConfig（演练）。
     """
-    n = stat['samples']
-    if n < MIN_ADJ_SAMPLES:
-        return None
-    prob = stat['prob_above']
-    if (1 - TUNE_CONFIDENCE) < prob < TUNE_CONFIDENCE:
-        return None
     cfg_row = DetectorDimConfig.objects.filter(key=key).first()
     spec = configs.get(key)
     if cfg_row is None or spec is None:
         return None
 
+    n = stat['samples']
+    prob = stat['prob_above']
+    significant = n >= MIN_ADJ_SAMPLES and not ((1 - TUNE_CONFIDENCE) < prob < TUNE_CONFIDENCE)
+
     defaults = spec.get('defaults') or {}
     current = {**defaults, **(cfg_row.params or {})}
-    excess = stat['excess']
-    eff = excess * n / (n + TUNE_PRIOR_N)
+    excess = stat['excess'] if significant else 0.0
+    eff = (excess * n / (n + TUNE_PRIOR_N)) if significant else 0.0
     changes = {}
 
     # 权重：默认 1.0（注册表没有权重默认值，种子行一律 1.0）
     old_weight = cfg_row.weight
-    new_weight = round(_clamp(math.exp(WEIGHT_GAIN * eff), WEIGHT_BOUNDS), 3)
+    new_weight = round(_clamp(math.exp(WEIGHT_GAIN * eff), WEIGHT_BOUNDS), 3) if significant else 1.0
     if abs(new_weight - old_weight) >= TUNE_MIN_CHANGE.get('weight', 0):
         changes['weight'] = [old_weight, new_weight]
 
@@ -780,18 +822,27 @@ def _adjust_dim(key, stat, configs, apply=True):
         rule = TUNE_PARAMS[pname]
         default = defaults.get(pname, NOISE_DEFAULTS.get(pname, current[pname]))
         old = current[pname]
-        new = round(_clamp(default + rule['slope'] * eff, rule['bounds']), rule.get('digits', 3))
+        new = (
+            round(_clamp(default + rule['slope'] * eff, rule['bounds']), rule.get('digits', 3))
+            if significant else default
+        )
         if abs(new - old) >= TUNE_MIN_CHANGE.get(pname, 0):
             changes[pname] = [old, new]
 
     if not changes:
         return None
-    verdict = '显著跑赢' if prob >= TUNE_CONFIDENCE else '显著跑输'
-    reason = (
-        f"{n} 个独立样本命中率 {stat['hit_rate']:.0%}，{verdict}基线 {stat['baseline']:.0%}"
-        f"（P(高于基线)={prob:.3f}），按收缩后超额 {eff:+.3f} 设定"
-        + '、'.join(f"{k} {v[0]}→{v[1]}" for k, v in changes.items())
-    )
+    if significant:
+        verdict = '显著跑赢' if prob >= TUNE_CONFIDENCE else '显著跑输'
+        reason = (
+            f"{n} 个独立样本命中率 {stat['hit_rate']:.0%}，{verdict}基线 {stat['baseline']:.0%}"
+            f"（P(高于基线)={prob:.3f}），按收缩后超额 {eff:+.3f} 设定"
+            + '、'.join(f"{k} {v[0]}→{v[1]}" for k, v in changes.items())
+        )
+    else:
+        reason = (
+            f"近窗样本不足或不显著（样本={n}），参数回退默认："
+            + '、'.join(f"{k} {v[0]}→{v[1]}" for k, v in changes.items())
+        )
     if apply:
         params = dict(cfg_row.params or {})
         if 'weight' in changes:
