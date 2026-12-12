@@ -13,9 +13,10 @@ import pandas as pd
 import requests
 
 from ..common.envelope import envelope
-from ..errors import BadRequest
-from ._cache import cache_get, _cache_meta, cache_set, _now_str, _to_float
 from ..common.pagination import paginate
+from ..common.upstream import current_cancel_event, is_cancelled
+from ..errors import BadRequest, UpstreamTimeout
+from ._cache import _cache_get_or_load, _cache_meta, _now_str, _to_float
 from ._query import _sort_items
 from ._sources import _safe_df_call
 
@@ -203,7 +204,11 @@ def _ths_fund_flow(board):
     m = re.search(r'class="page_info"[^>]*>\s*\d+/(\d+)', html1)
     page_num = min(int(m.group(1)) if m else 1, _THS_MAX_PAGES)
     for page in range(2, page_num + 1):
-        time.sleep(_THS_PAGE_INTERVAL)
+        if is_cancelled():
+            raise UpstreamTimeout('同花顺板块抓取已取消')
+        _sleep_cancelable(_THS_PAGE_INTERVAL)
+        if is_cancelled():
+            raise UpstreamTimeout('同花顺板块抓取已取消')
         frames.append(_parse(_page_html(page), page))
     _check_ths_pages(frames, board)
     df = pd.concat(frames, ignore_index=True)
@@ -223,6 +228,27 @@ def _ths_fund_flow(board):
         if str(col).endswith('涨跌幅'):
             df[col] = df[col].astype(str).str.strip('%')
     return df
+
+
+_ORIG_SLEEP = time.sleep
+
+
+def _sleep_cancelable(seconds):
+    """可取消休眠：视图超时取消后立刻唤醒并退出翻页循环（M13），兼容单测打桩 time.sleep。"""
+    if seconds <= 0:
+        return
+    if is_cancelled():
+        raise UpstreamTimeout('同花顺板块抓取已取消')
+    if time.sleep is not _ORIG_SLEEP:
+        time.sleep(seconds)
+        return
+    ev = current_cancel_event()
+    if ev is not None:
+        ev.wait(seconds)
+    else:
+        time.sleep(seconds)
+    if is_cancelled():
+        raise UpstreamTimeout('同花顺板块抓取已取消')
 
 
 def _check_ths_pages(frames, board):
@@ -247,29 +273,27 @@ def _require_day(period):
 
 
 def fetch_concept_fund_flow(period='day', ttl=180):
-    """同花顺概念板块当日资金流（元）；多日口径走日度快照，见 _snapshot_rotation。"""
+    """同花顺概念板块当日资金流（元）；单飞合并并发冷拉（M13），多日口径走日度快照。"""
     _require_day(period)
     cache_key = f'concept_ff_{period}'
-    cached = cache_get(cache_key, ttl)
-    if cached is not None:
-        return cached
-    df = _ths_fund_flow_df('concept', 'ths_fund_flow_concept')
-    data = parse_fund_flow_table(df, ['概念', '行业'])
-    cache_set(cache_key, data)
-    return data
+
+    def _load():
+        df = _ths_fund_flow_df('concept', 'ths_fund_flow_concept')
+        return parse_fund_flow_table(df, ['概念', '行业'])
+
+    return _cache_get_or_load(cache_key, ttl, _load)
 
 
 def fetch_industry_fund_flow(period='day', ttl=180):
-    """同花顺行业板块当日资金流（元）；多日口径走日度快照，见 _snapshot_rotation。"""
+    """同花顺行业板块当日资金流（元）；单飞合并并发冷拉（M13），多日口径走日度快照。"""
     _require_day(period)
     cache_key = f'industry_ff_{period}'
-    cached = cache_get(cache_key, ttl)
-    if cached is not None:
-        return cached
-    df = _ths_fund_flow_df('industry', 'ths_fund_flow_industry')
-    data = parse_fund_flow_table(df, ['行业'])
-    cache_set(cache_key, data)
-    return data
+
+    def _load():
+        df = _ths_fund_flow_df('industry', 'ths_fund_flow_industry')
+        return parse_fund_flow_table(df, ['行业'])
+
+    return _cache_get_or_load(cache_key, ttl, _load)
 
 
 def _sector_payload(
@@ -391,7 +415,8 @@ def _snapshot_rotation(board, period, q='', order='desc', page=1, page_size=50):
         latest = None
 
     if nets is None:
-        items, message = [], (
+        reason = snapshots.sector_multiday_unavailable_reason(kind, n)
+        items, message = [], reason or (
             f'日度快照积累不足：已覆盖 {covered}/{n} 个交易日（每天收盘后自动积累，'
             f'缺天不补，凑齐后自动开放）。'
         )

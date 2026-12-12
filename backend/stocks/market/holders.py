@@ -14,7 +14,7 @@ from io import StringIO
 import pandas as pd
 import requests
 
-from ._cache import cache_get, _cache_meta, cache_set, stale_or, _to_float
+from ._cache import _attach_meta, _cache_meta, _to_float, cache_get, cache_set, stale_or
 
 logger = logging.getLogger(__name__)
 
@@ -31,34 +31,55 @@ def fetch_holder_structure(code, ttl=_HOLDER_TTL, force=False):
     """单只基金（ETF）的定报持有人结构，items 按公告日期倒序。"""
     code = code.zfill(6)
     key = f'fund_holder_{code}'
+    disclaimer = (
+        '定报半年/年频披露、滞后 1-2 个季度；机构占比含汇金/险资/理财等'
+        '全部机构，仅作长线配置盘的间接观察，非汇金单独口径。'
+    )
+
+    def _render(raw, *, force_stale=False):
+        if not raw.get('available'):
+            return {
+                'available': False,
+                'items': [],
+                'message': raw.get('message') or '持有人结构暂不可用（上游异常或无披露）',
+                'meta': _cache_meta(key, ttl, '东财基金档案·持有人结构', False),
+            }
+        src_date = raw['items'][0]['announce_date'] if raw.get('items') else None
+        return _attach_meta(
+            raw, key, ttl, '东财基金档案·持有人结构（基金定报）',
+            source_data_date=src_date, disclaimer=disclaimer, force_stale=force_stale,
+        )
+
+    def _fallback():
+        # 写入 60s 负缓存，避免 fundf10 不可用时每次点开 ETF 详情都同步等 10s
+        cache_set(key, {'available': False, 'items': []})
+        old = stale_or(key, None)
+        if old:
+            return _render(old, force_stale=True)
+        return _render({'available': False, 'items': []})
+
     if not force:
         cached = cache_get(key, ttl)
         if cached is not None:
-            return cached
+            return _render(cached)
 
-    fail = {
-        'available': False,
-        'items': [],
-        'message': '持有人结构暂不可用（上游异常或无披露）',
-        'meta': _cache_meta(key, ttl, '东财基金档案·持有人结构', False),
-    }
     try:
         r = requests.get(_URL.format(code=code), headers=_HEADERS, timeout=10)
         r.raise_for_status()
     except requests.RequestException as e:
         logger.warning("持有人结构拉取失败（%s）: %s", code, e)
-        return stale_or(key, fail)
+        return _fallback()
 
     m = re.search(r'content:"(.*)"\};', r.text, re.S)
     if not m:
-        return stale_or(key, fail)
+        return _fallback()
     try:
         tables = pd.read_html(StringIO(m.group(1)))
     except Exception as e:  # noqa: BLE001 上游边界：read_html 解析异常类型不固定（ValueError/lxml 等）
         logger.warning("持有人结构解析失败（%s）: %s", code, e)
-        return stale_or(key, fail)
+        return _fallback()
     if not tables or tables[0].empty:
-        return stale_or(key, fail)
+        return _fallback()
 
     items = []
     for _, row in tables[0].iterrows():
@@ -74,7 +95,7 @@ def fetch_holder_structure(code, ttl=_HOLDER_TTL, force=False):
         })
     items = [i for i in items if i['announce_date'] and i['announce_date'] != 'nan']
     if not items:
-        return stale_or(key, fail)
+        return _fallback()
 
     data = {
         'available': True,
@@ -82,12 +103,5 @@ def fetch_holder_structure(code, ttl=_HOLDER_TTL, force=False):
         'items': items[:8],
         'message': '',
     }
-    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set(key, data)
-    data['meta'] = _cache_meta(
-        key, ttl, '东财基金档案·持有人结构（基金定报）', True,
-        source_data_date=items[0]['announce_date'],
-        disclaimer='定报半年/年频披露、滞后 1-2 个季度；机构占比含汇金/险资/理财等'
-                   '全部机构，仅作长线配置盘的间接观察，非汇金单独口径。',
-    )
-    return data
+    return _render(data)

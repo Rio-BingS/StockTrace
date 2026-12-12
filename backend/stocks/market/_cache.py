@@ -28,8 +28,11 @@ logger = logging.getLogger(__name__)
 # 进程内缓存条目上限（LRU）：部分 key 含用户可控输入（个股代码、自定义区间日期），
 # 无上限时可被异常/恶意请求撑爆内存（1H2G 红线）
 _CACHE_MAX_ENTRIES = 256
+# 自定义区间/高基数缓存键独立上限：防止大体积自定义窗口挤掉热点键（如 etf_spot_df）
+_CUSTOM_CACHE_MAX_ENTRIES = 32
 # 空结果（上游失败）负缓存秒数（DAT-10）
 _NEG_TTL = 60
+_MISS = object()
 _cache = OrderedDict()
 # 调度线程与请求线程共享缓存（REL-07）：结构变更持锁；新鲜度判断可能查交易日历
 # （触网），放在锁外做
@@ -63,22 +66,41 @@ def _touch(key, item):
             _cache.move_to_end(key)
 
 
-def cache_get(key, ttl):
+def _is_custom_key(key):
+    """自定义区间或高基数日期组合键（可能体积较大且受请求参数驱动）。"""
+    if not isinstance(key, str):
+        return False
+    if 'custom' in key:
+        return True
+    if key.startswith('trend_') and not key.endswith('__'):
+        return True
+    if key.startswith('ntf_flow_') and key.count('_') >= 3:
+        return True
+    return False
+
+
+def _cache_lookup(key, ttl):
+    """区分「未命中」与「命中值为 None 的负缓存」（避免单飞等待者重复回源）。"""
     with _cache_lock:
         item = _cache.get(key)
     if not item:
-        return None
+        return False, _MISS
     now = time.time()
     if item.get('neg'):
         # 负缓存只认 60 秒，不走收盘后保鲜
-        return item['data'] if now - item['ts'] <= _NEG_TTL else None
+        return (True, item['data']) if now - item['ts'] <= _NEG_TTL else (False, _MISS)
     if is_fresh(item['ts'], ttl):
         _touch(key, item)
-        return item['data']
+        return True, item['data']
     if now - (item.get('neg_ts') or 0) <= _NEG_TTL:
         # 好数据已过期但上游刚失败：短时间内沿用旧数据，不重打上游
-        return item['data']
-    return None
+        return True, item['data']
+    return False, _MISS
+
+
+def cache_get(key, ttl):
+    hit, data = _cache_lookup(key, ttl)
+    return data if hit else None
 
 
 def cache_set(key, data):
@@ -93,6 +115,11 @@ def cache_set(key, data):
         else:
             _cache[key] = {'ts': now, 'data': data}
         _cache.move_to_end(key)
+        if _is_custom_key(key):
+            custom_keys = [k for k in _cache if _is_custom_key(k)]
+            while len(custom_keys) > _CUSTOM_CACHE_MAX_ENTRIES:
+                evict = custom_keys.pop(0)
+                _cache.pop(evict, None)
         while len(_cache) > _CACHE_MAX_ENTRIES:
             _cache.popitem(last=False)
 
@@ -100,19 +127,19 @@ def cache_set(key, data):
 def _cache_get_or_load(key, ttl, loader):
     """取缓存，未命中时调用 loader() 加载并写入；同一 key 并发只加载一次（single-flight）。
 
-    其余线程等待首个线程加载完成后直接读缓存结果（含 60 秒负缓存）。
+    其余线程等待首个线程加载完成后直接读缓存结果（含 60 秒负缓存，支持 data=None）。
     loader 抛异常时向调用方抛出，不写缓存。
     """
-    cached = cache_get(key, ttl)
-    if cached is not None:
+    hit, cached = _cache_lookup(key, ttl)
+    if hit:
         return cached
     with _cache_lock:
         entry = _inflight.setdefault(key, [threading.Lock(), 0])
         entry[1] += 1
     try:
         with entry[0]:
-            cached = cache_get(key, ttl)
-            if cached is not None:
+            hit, cached = _cache_lookup(key, ttl)
+            if hit:
                 return cached
             data = loader()
             cache_set(key, data)
@@ -232,6 +259,23 @@ def _cache_meta(
         'cache_status': cache_status,
         'disclaimer': disclaimer,
     }
+
+
+def _attach_meta(
+    raw, cache_key, ttl, source, *, source_data_date=None, disclaimer='',
+    fresh_uncached=False, force_stale=False,
+):
+    """浅拷贝纯净业务数据并现算 meta（M1：不把 meta 冻结在缓存对象里）。"""
+    out = dict(raw)
+    meta = _cache_meta(
+        cache_key, ttl, source, bool(out.get('available')),
+        source_data_date=source_data_date, disclaimer=disclaimer,
+        fresh_uncached=fresh_uncached,
+    )
+    if force_stale and out.get('available'):
+        meta['cache_status'] = 'stale'
+    out['meta'] = meta
+    return out
 
 
 def _to_float(val):

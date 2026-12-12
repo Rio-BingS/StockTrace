@@ -78,16 +78,21 @@ _ETF_SCOPE_RULE_VERSION = 'equity-broad-v2'
 
 
 def _fetch_etf_spot_df(ttl=180, force=False):
-    """全市场 ETF 现货（较重，单独缓存 + 单飞合并并发冷拉，BE-H4）。"""
+    """全市场 ETF 现货（较重，单独缓存 + 单飞合并并发冷拉，BE-H4）。
+
+    失败时 loader 只返回 None（写入负缓存/neg_ts，不覆盖已有好数据的原时间戳 ts），
+    由外层 stale_or 兜底返回旧数据，确保 meta.cache_status 如实报 stale（H2）。
+    """
     def _load():
         df = _safe_df_call(ak.fund_etf_spot_em, source_name='em_etf_spot')
         if df is None or df.empty:
-            return stale_or('etf_spot_df', None)
+            return None
         return df
 
     if force:
         df = _safe_df_call(ak.fund_etf_spot_em, source_name='em_etf_spot')
         if df is None or df.empty:
+            cache_set('etf_spot_df', None)
             return stale_or('etf_spot_df', None)
         cache_set('etf_spot_df', df)
         return df
@@ -318,7 +323,8 @@ def _etf_history(code, range_name='3m', start_date=None, end_date=None, ttl=1200
             (lambda: ak.fund_etf_hist_sina(symbol=_etf_sina_symbol(code)), 'sina_etf_hist'),
         ])
         if df is None or df.empty:
-            return stale_or(cache_key, {'available': False, 'items': [], 'source': None})
+            # 只返回空结果让 cache_set 记 neg_ts，不把旧数据重写回缓存覆盖 ts（H2）
+            return {'available': False, 'items': [], 'source': None}
 
         if source == 'em_etf_hist':
             items = []
@@ -345,6 +351,8 @@ def _etf_history(code, range_name='3m', start_date=None, end_date=None, ttl=1200
         return {'available': bool(items), 'items': items, 'source': source}
 
     res = _cache_get_or_load(cache_key, ttl, _load)
+    if not res or not res.get('items'):
+        res = stale_or(cache_key, res)
     return (res or {}).get('items', [])
 
 

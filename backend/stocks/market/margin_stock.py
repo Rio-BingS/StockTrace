@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import akshare as ak
 
-from ._cache import cache_get, _cache_meta, cache_set, stale_or, _to_float
+from ._cache import _attach_meta, _cache_meta, _to_float, cache_get, cache_set, stale_or
 from ..trading_calendar import prev_trading_day as _prev_trading_day
 from ..trading_calendar import recent_day_candidates as _recent_day_candidates
 
@@ -103,11 +103,18 @@ def fetch_stock_margin(code, ttl=21600, force=False):
             'meta': _cache_meta(f'stock_margin_{code}', ttl, '上交所/深交所两融明细', False),
         }
 
+    disclaimer = (
+        '两融明细 T+1 披露；沪市无融券余额列，rq/total 为融资口径。'
+        if kind == 'sse' else '两融明细 T+1 披露。'
+    )
     key = f'stock_margin_{code}'
     if not force:
         cached = cache_get(key, ttl)
         if cached is not None:
-            return cached
+            return _attach_meta(
+                cached, key, ttl, '上交所/深交所两融明细披露',
+                source_data_date=cached.get('date'), disclaimer=disclaimer,
+            )
 
     def detail_fn(d):
         return _day_detail(kind, d)
@@ -119,11 +126,18 @@ def fetch_stock_margin(code, ttl=21600, force=False):
             latest = (d, detail[code])
             break
     if latest is None:
-        return stale_or(key, {
+        cache_set(key, {'available': False})
+        old = stale_or(key, None)
+        if old:
+            return _attach_meta(
+                old, key, ttl, '上交所/深交所两融明细披露',
+                source_data_date=old.get('date'), disclaimer=disclaimer, force_stale=True,
+            )
+        return {
             'available': False,
             'message': '未查到该股两融明细（可能非两融标的或披露延迟）',
             'meta': _cache_meta(key, ttl, '上交所/深交所两融明细', False),
-        })
+        }
 
     d, row = latest
     data = {
@@ -146,12 +160,8 @@ def fetch_stock_margin(code, ttl=21600, force=False):
             data['chg_pct_1d'] = round(chg / prev_row['rz'] * 100, 2) if prev_row['rz'] else None
     except Exception as e:  # noqa: BLE001 边界：前一日明细只影响 chg_1d，其拉取/解析异常类型不固定
         logger.warning("个股两融前一日明细获取失败（%s）: %s", code, e)
-    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set(key, data)
-    data['meta'] = _cache_meta(
-        key, ttl, '上交所/深交所两融明细披露', True,
-        source_data_date=d.isoformat(),
-        disclaimer='两融明细 T+1 披露；沪市无融券余额列，rq/total 为融资口径。'
-        if kind == 'sse' else '两融明细 T+1 披露。',
+    return _attach_meta(
+        data, key, ttl, '上交所/深交所两融明细披露',
+        source_data_date=d.isoformat(), disclaimer=disclaimer,
     )
-    return data

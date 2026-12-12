@@ -5,7 +5,9 @@ from __future__ import annotations
 import akshare as ak
 import pandas as pd
 
-from ._cache import _cache_get_or_load, _cache_meta, _to_float, cache_get, cache_set, stale_or
+from ._cache import (
+    _attach_meta, _cache_get_or_load, _to_float, cache_get, cache_set, stale_or,
+)
 from ._sources import _safe_df_call
 
 MAJOR_INDICES = [
@@ -86,11 +88,13 @@ def fetch_index_trend(days=120, ttl=300, start=None, end=None):
         return cached
 
     series = []
+    missing = []
     for code, name in TREND_INDICES:
         df = _safe_df_call(
             ak.stock_zh_index_daily, symbol=code, source_name=f'sina_index_daily_{code}'
         )
         if df is None or df.empty:
+            missing.append(name)
             continue
         df = df.copy()
         df['date'] = pd.to_datetime(df['date']).dt.strftime('%Y-%m-%d')
@@ -103,6 +107,7 @@ def fetch_index_trend(days=120, ttl=300, start=None, end=None):
         if not start:
             df = df.tail(days)
         if df.empty:
+            missing.append(name)
             continue
         closes = []
         for _, r in df.iterrows():
@@ -112,6 +117,7 @@ def fetch_index_trend(days=120, ttl=300, start=None, end=None):
                 'volume': _to_float(r.get('volume')),
             })
         if not closes:
+            missing.append(name)
             continue
         base = closes[0]['close']
         for item in closes:
@@ -126,13 +132,20 @@ def fetch_index_trend(days=120, ttl=300, start=None, end=None):
             'period_change_pct': closes[-1].get('norm_pct'),
         })
 
+    if not series:
+        msg = '指数日线暂不可用'
+    elif missing:
+        msg = f'部分指数日线暂不可用：{"、".join(missing)}'
+    else:
+        msg = ''
     data = {
         'available': bool(series),
         'days': None if start else days,
         'start': start,
         'end': end,
         'series': series,
-        'message': '' if series else '指数日线暂不可用',
+        'missing': missing,
+        'message': msg,
     }
     cache_set(cache_key, data)
     return data
@@ -192,12 +205,18 @@ def fetch_index_valuations(ttl=21600, force=False):
         items = []
         for name in _VALUATION_INDICES:
             df = _safe_df_call(ak.stock_index_pe_lg, symbol=name, source_name=f'lg_index_pe_{name}')
-            if df is None or df.empty or '滚动市盈率' not in df.columns:
+            if df is None or df.empty or '滚动市盈率' not in df.columns or '日期' not in df.columns:
                 continue
-            pe = pd.to_numeric(df['滚动市盈率'], errors='coerce').dropna()
-            dates = pd.to_datetime(df.get('日期'), errors='coerce').dropna()
-            if pe.empty or dates.empty:
+            # 同行对齐后再 dropna，防止末行 PE 缺失导致 PE 与日期错位
+            pair = pd.DataFrame({
+                'pe': pd.to_numeric(df['滚动市盈率'], errors='coerce'),
+                'date': pd.to_datetime(df['日期'], errors='coerce'),
+            }).dropna()
+            if pair.empty:
                 continue
+            pair = pair.sort_values('date')
+            pe = pair['pe']
+            dates = pair['date']
             latest = float(pe.iloc[-1])
             items.append({
                 'name': name,
@@ -208,22 +227,21 @@ def fetch_index_valuations(ttl=21600, force=False):
                 'date': dates.iloc[-1].strftime('%Y-%m-%d'),
             })
 
-        data = {
+        return {
             'available': bool(items),
             'items': items,
             'message': '' if items else '指数估值暂不可用',
         }
-        cache_set('index_valuations', data)
-        data['meta'] = _cache_meta(
-            'index_valuations',
-            ttl,
-            'akshare.stock_index_pe_lg (乐咕乐股)',
-            bool(items),
-            source_data_date=items[-1]['date'] if items else None,
-            disclaimer='分位为当前滚动市盈率在该源全部可得历史（月度，自 2005 年）内的排名；创业板指/科创50 该源未提供。',
-        )
-        return data
 
     if force:
-        return _load()
-    return _cache_get_or_load('index_valuations', ttl, _load)
+        raw = _load()
+        cache_set('index_valuations', raw)
+    else:
+        raw = _cache_get_or_load('index_valuations', ttl, _load)
+    items = raw.get('items') or []
+    src_date = min((i['date'] for i in items if i.get('date')), default=None)
+    return _attach_meta(
+        raw, 'index_valuations', ttl, 'akshare.stock_index_pe_lg (乐咕乐股)',
+        source_data_date=src_date,
+        disclaimer='分位为当前滚动市盈率在该源全部可得历史（月度，自 2005 年）内的排名；创业板指/科创50 该源未提供。',
+    )

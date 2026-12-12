@@ -20,10 +20,8 @@ from __future__ import annotations
 import logging
 import os
 import time
-from datetime import date, timedelta
 
 import requests
-from django.utils import timezone
 
 from ..common.upstream import current_cancel_event, is_cancelled, remaining_deadline
 from ._cache import cache_get, _cache_meta, cache_set, _to_float
@@ -208,10 +206,9 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
         if cached is not None:
             return cached
         days = _FLOW_PERIODS[period]
-        end_d = timezone.localdate()
-        start_d = (end_d - timedelta(days=days)) if days else date(end_d.year, 1, 1)
-        window_start = start_d.isoformat()
-        window_end = end_d.isoformat()
+        # 与 periods.py 统一：非交易日预设直接采用 window.start/window.end，消除差 1 天口径偏差
+        window_start = window.start.isoformat()
+        window_end = window.end.isoformat()
         trading_tail = days if period in _FLOW_TRADING_DAY_PERIODS else None
 
     items = []
@@ -220,6 +217,7 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
     fetched = 0
     consecutive_fail = 0
     coverage_start = None
+    fetched_rows = []  # [(code, name, rows)]
 
     # 探针：整条线路不可达时立即返回，避免 18 连发空耗
     try:
@@ -247,11 +245,41 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
         fetched += 1
         if rows:
             coverage_start = min(coverage_start or rows[0]['date'], rows[0]['date'])
+        fetched_rows.append((code, name, rows))
+        if not was_cached:
+            _sleep_cancelable(_FLOW_FETCH_INTERVAL)
 
-        if trading_tail:
-            win_rows = rows[-trading_tail:]
+    # 1d/3d/5d 统一按所有成功标的的共同最新交易日集合对齐（红线 7：不把 A 的今天和 B 的昨天相加，M2）
+    target_dates = None
+    if trading_tail and fetched_rows:
+        all_dates = sorted({r['date'] for _c, _n, rs in fetched_rows for r in rs if r.get('date')})
+        target_dates = set(all_dates[-trading_tail:]) if all_dates else set()
+
+    incomplete_codes = []
+    for code, name, rows in fetched_rows:
+        if target_dates is not None:
+            win_rows = [r for r in rows if r.get('date') in target_dates]
+            is_complete = len(win_rows) == len(target_dates) and len(target_dates) > 0
         else:
             win_rows = [r for r in rows if window_start <= r['date'] <= window_end]
+            is_complete = bool(win_rows)
+
+        if target_dates is not None and not is_complete:
+            # 窗口日期不齐（例如 push2delay 滞后只给前一日）：如实标不可用，不混入跨标的合计
+            incomplete_codes.append(code)
+            items.append({
+                'code': code,
+                'name': name,
+                'available': False,
+                'days': len(win_rows),
+                'total_main_net': None,
+                'up_days': 0,
+                'down_days': 0,
+                'last_close': win_rows[-1]['close'] if win_rows else None,
+                'window_change_pct': None,
+            })
+            continue
+
         main_vals = [r['main_net'] for r in win_rows if r.get('main_net') is not None]
         total_main = sum(main_vals) if main_vals else None
         for r in win_rows:
@@ -273,8 +301,6 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
             'last_close': closes[-1] if closes else None,
             'window_change_pct': window_change,
         })
-        if not was_cached:
-            _sleep_cancelable(_FLOW_FETCH_INTERVAL)
 
     items.sort(key=lambda x: (x['total_main_net'] is not None, x['total_main_net'] or 0), reverse=True)
     daily_series = [
@@ -284,6 +310,12 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
     valued = [i for i in items if i['available'] and i['total_main_net'] is not None]
     grand_total = sum(i['total_main_net'] for i in valued) if valued else None
     end_date = daily_series[-1]['date'] if daily_series else None
+
+    notes = []
+    if coverage_start and window_start < coverage_start:
+        notes.append(f'区间起点早于上游覆盖范围，实际自 {coverage_start} 起计算')
+    if incomplete_codes:
+        notes.append(f'{len(incomplete_codes)} 只标的缺少目标交易日数据，已排除出合计')
 
     data = {
         'period': 'custom' if custom else period,
@@ -305,10 +337,7 @@ def get_national_team_flow(period='3m', start=None, end=None, ttl=1800):
         },
         'failed_codes': failed_codes,
         'message': '' if fetched else '历史资金流暂不可用（上游限流或网络异常）',
-        'note': (
-            f'区间起点早于上游覆盖范围，实际自 {coverage_start} 起计算'
-            if coverage_start and window_start < coverage_start else ''
-        ),
+        'note': '；'.join(notes),
     }
     # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     # 只缓存完整结果；部分失败时下次请求仅重试失败标的（成功的走单只缓存）

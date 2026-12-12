@@ -2,7 +2,6 @@
 
 import logging
 import uuid
-from datetime import date
 
 from rest_framework import status
 from rest_framework.decorators import api_view
@@ -96,14 +95,10 @@ def market_trend(request):
             max_days=1100, allow_future_end=False, custom_default_days=90,
             messages=_TREND_PERIOD_MESSAGES,
         )
-        if window.preset == 'custom':
+        if window.preset in ('custom', 'ytd'):
+            # ytd 直接按当年 1 月 1 日起切片（M3），不再用自然日×5/7 估算导致落入上一年
             return get_market_trend(start=window.start.isoformat(), end=window.end.isoformat())
-        if window.preset == 'ytd':
-            # 自然日折算交易日（×5/7），口径同旧实现
-            today = window.end
-            days = max(5, int((today - date(today.year, 1, 1)).days * 5 / 7))
-        else:
-            days = _TREND_PERIOD_DAYS[window.preset]
+        days = _TREND_PERIOD_DAYS[window.preset]
         return get_market_trend(days=min(days, 300))
     return _market_bad_request(load, '全市场走势')
 
@@ -228,7 +223,9 @@ def market_stock_margin(request, code):
 def market_fund_flow_window(request):
     """大盘主力资金流区间聚合：?period= 档位 或 ?start=&end= 自定义。"""
     def load():
-        window = resolve_period(request.query_params.get, FULL_PRESETS, default='1m')
+        window = resolve_period(
+            request.query_params.get, FULL_PRESETS, default='1m', allow_future_end=False,
+        )
         return get_market_fund_flow_window(window)
     return _market_bad_request(load, '大盘资金流')
 
@@ -237,7 +234,9 @@ def market_fund_flow_window(request):
 def market_northbound_window(request):
     """北向资金净买额区间聚合：?period= 档位 或 ?start=&end= 自定义。"""
     def load():
-        window = resolve_period(request.query_params.get, FULL_PRESETS, default='1m')
+        window = resolve_period(
+            request.query_params.get, FULL_PRESETS, default='1m', allow_future_end=False,
+        )
         return get_northbound_window(window)
     return _market_bad_request(load, '北向资金')
 

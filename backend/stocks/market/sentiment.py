@@ -9,7 +9,7 @@ import akshare as ak
 import pandas as pd
 from django.utils import timezone
 
-from ._cache import cache_get, _cache_meta, cache_set, stale_or, _to_float
+from ._cache import _attach_meta, _cache_meta, _to_float, cache_get, cache_set, stale_or
 from ._sources import _safe_df_call
 from .. import trading_calendar
 
@@ -54,6 +54,26 @@ def _zt_top(df):
     ]
 
 
+def _render_zt(raw, ttl, *, force_stale=False):
+    """按当前日期实时重算 is_live 与 meta，避免过期缓存把昨日盘中标成「今日实时」（M1）。"""
+    today_iso = timezone.localdate().isoformat()
+    out = _attach_meta(
+        raw, 'zt_sentiment', ttl, '东方财富涨停/跌停/炸板股池',
+        source_data_date=raw.get('date'),
+        disclaimer='盘中为实时池口径，收盘后为全天口径；封板率 = 涨停/(涨停+炸板)。',
+        force_stale=force_stale,
+    )
+    if out.get('available'):
+        is_today = out.get('date') == today_iso
+        out['is_live'] = is_today
+        if not is_today and not out.get('message'):
+            out['message'] = f'今日暂无池数据，展示最近交易日 {out["date"]} 缓存口径'
+        elif out['meta'].get('cache_status') == 'stale' and '缓存' not in (out.get('message') or ''):
+            prefix = f'上游暂不可用，展示 {out["date"]} 缓存数据'
+            out['message'] = f'{prefix}；{out["message"]}' if out.get('message') else prefix
+    return out
+
+
 def fetch_zt_sentiment(ttl=600, force=False):
     """涨停/跌停/炸板股池情绪（东财股池，盘中为实时池口径）。
 
@@ -63,7 +83,7 @@ def fetch_zt_sentiment(ttl=600, force=False):
     if not force:
         cached = cache_get('zt_sentiment', ttl)
         if cached is not None:
-            return cached
+            return _render_zt(cached, ttl)
 
     today = timezone.localdate()
     chosen = None
@@ -83,11 +103,15 @@ def fetch_zt_sentiment(ttl=600, force=False):
         break
 
     if chosen is None:
-        return stale_or('zt_sentiment', {
+        cache_set('zt_sentiment', {'available': False})
+        old = stale_or('zt_sentiment', None)
+        if old:
+            return _render_zt(old, ttl, force_stale=True)
+        return {
             'available': False,
             'message': '涨停池数据暂不可用（非交易时段或上游异常），稍后再试',
             'meta': _cache_meta('zt_sentiment', ttl, '东方财富涨停/跌停/炸板股池', False),
-        })
+        }
 
     zt_count = int(len(zt_df))
     dt_count = int(len(dt_df)) if dt_df is not None else None
@@ -111,14 +135,8 @@ def fetch_zt_sentiment(ttl=600, force=False):
         'top': _zt_top(zt_df),
         'message': '' if chosen == today else f'今日暂无池数据，展示最近交易日 {chosen.isoformat()} 收盘口径',
     }
-    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set('zt_sentiment', data)
-    data['meta'] = _cache_meta(
-        'zt_sentiment', ttl, '东方财富涨停/跌停/炸板股池', True,
-        source_data_date=chosen.isoformat(),
-        disclaimer='盘中共为实时池口径，收盘后为全天口径；封板率 = 涨停/(涨停+炸板)。',
-    )
-    return data
+    return _render_zt(data, ttl)
 
 
 def _sh_margin_rows(start=None, end=None):
@@ -217,7 +235,11 @@ def fetch_margin_balance(ttl=21600, force=False):
     if not force:
         cached = cache_get('margin_balance', ttl)
         if cached is not None:
-            return cached
+            return _attach_meta(
+                cached, 'margin_balance', ttl, '上交所/深交所两融汇总披露',
+                source_data_date=cached.get('date'),
+                disclaimer='两融余额 T+1 披露；合计为沪深同日口径（不含北交所）。',
+            )
 
     sh = _sh_margin_rows()
     base = None
@@ -248,17 +270,24 @@ def fetch_margin_balance(ttl=21600, force=False):
         if data['chg_1d'] is None:
             data['message'] += '；前一日数据缺失，未计算日变化'
     else:
-        return stale_or('margin_balance', {
+        cache_set('margin_balance', {'available': False})
+        old = stale_or('margin_balance', None)
+        if old:
+            return _attach_meta(
+                old, 'margin_balance', ttl, '上交所/深交所两融汇总披露',
+                source_data_date=old.get('date'),
+                disclaimer='两融余额 T+1 披露；合计为沪深同日口径（不含北交所）。',
+                force_stale=True,
+            )
+        return {
             'available': False,
             'message': '两融余额数据暂不可用（交易所披露延迟或上游异常）',
             'meta': _cache_meta('margin_balance', ttl, '上交所/深交所两融汇总披露', False),
-        })
+        }
 
-    # 先写缓存再取 meta（meta 读缓存状态，顺序颠倒会把本次写入标成 unavailable）
     cache_set('margin_balance', data)
-    data['meta'] = _cache_meta(
-        'margin_balance', ttl=21600, source='上交所/深交所两融汇总披露', available=True,
+    return _attach_meta(
+        data, 'margin_balance', ttl, '上交所/深交所两融汇总披露',
         source_data_date=data['date'],
         disclaimer='两融余额 T+1 披露；合计为沪深同日口径（不含北交所）。',
     )
-    return data

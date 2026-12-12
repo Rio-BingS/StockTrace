@@ -529,6 +529,40 @@ def _window_payloads(kind, n):
     return [by_date[day] for day in expected], latest, expected
 
 
+def sector_multiday_unavailable_reason(kind, n):
+    """区分窗口不可用的真实原因，避免出现「积累不足：已覆盖 20/20」的自相矛盾提示。"""
+    try:
+        latest = _latest_snapshot(kind)
+        if latest is None:
+            return f'日度快照积累不足：已覆盖 0/{n} 个交易日（每天收盘后自动积累，缺天不补，凑齐后自动开放）。'
+        expected = _recent_trading_days(n, end_date=latest.trade_date)
+        if expected is None:
+            return '交易日历暂不可用，无法校验多日快照窗口连续性。'
+        expected_today = _expected_latest_date()
+        if expected_today is not None and latest.trade_date != expected_today:
+            return (
+                f'最新快照为 {latest.trade_date.isoformat()}，尚未更新至最近交易日 '
+                f'{expected_today.isoformat()}（收盘后自动更新）。'
+            )
+        have = set(
+            MarketDailySnapshot.objects.filter(
+                kind=kind, trade_date__gte=expected[0], trade_date__lte=expected[-1],
+            ).values_list('trade_date', flat=True)
+        )
+        missing = [d for d in expected if d not in have]
+        if missing:
+            covered = len(expected) - len(missing)
+            if len(have) < n:
+                return (
+                    f'日度快照积累不足：窗口内已覆盖 {covered}/{n} 个交易日'
+                    f'（每天收盘后自动积累，缺天不补，凑齐后自动开放）。'
+                )
+        return f'窗口内最近 {n} 个交易日无所有日期都齐全的板块名单。'
+    except Exception:
+        logger.warning("读取 %s 不可用原因失败", kind, exc_info=True)
+        return ''
+
+
 def sector_multiday_nets(kind, n):
     """板块 n 日净额合计：{name: net_sum}；窗口快照不齐返回 (None, covered_days)。
 
@@ -758,12 +792,15 @@ def share_history_series(code, start_date, end_date):
 
 def snapshot_meta(source, available, latest=None, message=''):
     """快照供数端点用的 meta（不走进程内缓存，状态只有 fresh/unavailable）。"""
+    ts = (latest.updated_at or latest.created_at) if latest else None
+    if ts is not None and timezone.is_aware(ts):
+        ts = timezone.localtime(ts)
     return {
         'available': bool(available),
         'source': source,
         'source_data_date': latest.trade_date.isoformat() if latest else None,
         'data_as_of': latest.trade_date.isoformat() if latest else None,
-        'fetched_at': latest.created_at.isoformat(timespec='seconds') if latest else None,
+        'fetched_at': ts.isoformat(timespec='seconds') if ts else None,
         'cache_status': 'fresh' if available else 'unavailable',
         'disclaimer': '由本站收盘后日度快照计算；窗口内缺任一交易日即如实不可用。',
         **({'message': message} if message else {}),
