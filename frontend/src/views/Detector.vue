@@ -318,7 +318,10 @@ onUnmounted(() => {
             </tr>
           </tbody>
         </table>
-        <div v-if="!loadingSignals && !(data?.items || []).length" class="empty-state">
+        <div
+          v-if="!loadingSignals && !signalsError && !(data?.items || []).length"
+          class="empty-state"
+        >
           {{
             data?.trade_date
               ? '当前筛选条件下无信号：平静对象须至少 2 个微变维度同向且维持 2 个周期以上才会出现在这里。'

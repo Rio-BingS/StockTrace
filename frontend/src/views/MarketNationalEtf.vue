@@ -89,7 +89,7 @@ const {
   { errorText: '加载区间资金流向失败' },
 )
 function setFlowPeriod(p) {
-  if (flowPeriod.value === p) return
+  if (flowPeriod.value === p && flowData.value && !flowError.value && !flowLoading.value) return
   flowPeriod.value = p
   if (p !== 'custom') loadFlow()
 }
@@ -100,9 +100,9 @@ function applyCustomFlow() {
 
 const flowBarOption = computed(() => {
   const rows = flowItems.value
-    .filter((r) => r.available)
+    .filter((r) => r.available && r.total_main_net != null)
     .slice()
-    .sort((a, b) => (a.total_main_net || 0) - (b.total_main_net || 0))
+    .sort((a, b) => a.total_main_net - b.total_main_net)
   if (!rows.length) return {}
   return {
     backgroundColor: 'transparent',
@@ -132,7 +132,7 @@ const flowBarOption = computed(() => {
         type: 'bar',
         barWidth: 10,
         data: rows.map((r) => ({
-          value: Math.round(r.total_main_net || 0),
+          value: Math.round(r.total_main_net),
           itemStyle: { color: trendColor(r.total_main_net), borderRadius: 3 },
         })),
         label: {
@@ -295,7 +295,7 @@ onMounted(() => {
               </tr>
             </tbody>
           </table>
-          <div v-if="!items.length && !loading" class="empty-state">暂无观察数据</div>
+          <div v-if="!items.length && !loading && !error" class="empty-state">暂无观察数据</div>
         </div>
       </section>
       <EtfDetailPanel :code="selectedCode" />

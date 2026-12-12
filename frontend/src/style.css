@@ -100,17 +100,18 @@ body {
   min-height: 100vh;
 }
 
-/* 涨跌着色（A 股红涨绿跌）：pctClass() 返回 up/down，全站统一用这两个变量 */
+/* 涨跌着色（A 股红涨绿跌）：pctClass() 返回 up/down，全站统一用这两个变量。
+ * 语义工具类加 !important，避免被组件 <style scoped> 的 td / .value 等高优先级规则覆盖。 */
 .up {
-  color: var(--up);
+  color: var(--up) !important;
 }
 
 .down {
-  color: var(--down);
+  color: var(--down) !important;
 }
 
 .flat {
-  color: var(--flat);
+  color: var(--flat) !important;
 }
 
 /* 数字等宽：行情表格里的价格/涨跌幅按位对齐，刷新时列不抖 */

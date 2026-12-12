@@ -51,7 +51,10 @@ async function loadMargin() {
     // 切换股票后旧请求晚到时丢弃
     if (req.isLatest() && code.value === c) margin.value = data
   } catch (e) {
-    if (!isCanceled(e)) console.error(e)
+    if (!isCanceled(e) && req.isLatest() && code.value === c) {
+      console.error(e)
+      margin.value = { available: false, message: errorMessage(e, '两融数据加载失败，稍后可重试') }
+    }
   }
 }
 
@@ -393,14 +396,6 @@ watch(latestQuote, (q) => {
   font-size: var(--fs-md);
   font-weight: bold;
   font-variant-numeric: tabular-nums;
-}
-
-.up {
-  color: var(--up);
-}
-
-.down {
-  color: var(--down);
 }
 
 .no-data {

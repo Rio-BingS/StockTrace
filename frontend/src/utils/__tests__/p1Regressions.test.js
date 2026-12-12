@@ -43,3 +43,20 @@ test('FE-H5：useAsync/DetectorSignalDetail/AlertPanel/StockDetail/Screener 接�
   assert.match(read('views/StockDetail.vue'), /createRequestGuard/)
   assert.match(read('views/Screener.vue'), /manualGuard/)
 })
+
+test('H1：全局 .up/.down/.flat 使用 !important 防止被组件 scoped td/.value 覆盖', () => {
+  const css = read('style.css')
+  assert.match(css, /\.up\s*\{[^}]*color:\s*var\(--up\)\s*!important/)
+  assert.match(css, /\.down\s*\{[^}]*color:\s*var\(--down\)\s*!important/)
+  assert.match(css, /\.flat\s*\{[^}]*color:\s*var\(--flat\)\s*!important/)
+})
+
+test('M16 与空态：KeepAlive 切回恢复且失败态不叠加空态', () => {
+  assert.match(read('composables/useAsync.js'), /onActivated/)
+  assert.match(read('views/MarketSectors.vue'), /onActivated/)
+  assert.match(read('views/MarketSectors.vue'), /!items\.length && !loading && !error/)
+  assert.match(read('views/MarketNationalEtf.vue'), /!items\.length && !loading && !error/)
+  assert.match(read('views/MarketNationalEtf.vue'), /r\.total_main_net != null/)
+  assert.match(read('views/Detector.vue'), /!loadingSignals && !signalsError/)
+  assert.match(read('views/Settings.vue'), /v-else-if="!errorMsg"/)
+})

@@ -392,13 +392,8 @@ async function handleDelete(e, item) {
   white-space: nowrap;
 }
 
-.up {
-  color: var(--up);
-  font-weight: bold;
-}
-
+.up,
 .down {
-  color: var(--down);
   font-weight: bold;
 }
 

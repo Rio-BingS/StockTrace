@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MarketSubNav from '../components/MarketSubNav.vue'
 import MarketDataStatus from '../components/MarketDataStatus.vue'
@@ -50,10 +50,14 @@ const pagination = computed(
 
 // 竞态守卫：切换筛选时取消上一次请求并丢弃晚到的旧响应（FEF-06）
 const guard = createRequestGuard()
+let interrupted = false
+let lastLoadArgs = []
 
 // fromUser：仅用户操作时把筛选同步到 URL；请求回调里不再改 URL，
 // 否则切到别的页面后晚到的响应会改写那个页面的地址（FEF-06）
 async function load(reset = false, { fromUser = false } = {}) {
+  lastLoadArgs = [reset, { fromUser: false }]
+  interrupted = false
   if (reset) page.value = 1
   if (fromUser) syncUrl()
   const req = guard.next()
@@ -105,7 +109,7 @@ function switchBoard(value) {
 }
 
 function switchPeriod(value) {
-  if (period.value === value) return
+  if (period.value === value && data.value && !error.value && !loading.value) return
   period.value = value
   if (value !== 'day') sort.value = 'net'
   load(true, { fromUser: true })
@@ -133,8 +137,17 @@ function sortMark(field) {
 
 onMounted(() => load())
 onDeactivated(() => {
-  guard.abort()
-  loading.value = false
+  if (loading.value) {
+    interrupted = true
+    guard.abort()
+    loading.value = false
+  }
+})
+onActivated(() => {
+  if (interrupted) {
+    interrupted = false
+    load(...lastLoadArgs)
+  }
 })
 onUnmounted(() => guard.abort())
 </script>
@@ -302,7 +315,7 @@ onUnmounted(() => guard.abort())
             </tr>
           </tbody>
         </table>
-        <div v-if="!items.length && !loading" class="empty-state">暂无符合条件的板块</div>
+        <div v-if="!items.length && !loading && !error" class="empty-state">暂无符合条件的板块</div>
       </div>
       <div class="pager">
         <span>第 {{ pagination.page }} / {{ pagination.total_pages }} 页</span>

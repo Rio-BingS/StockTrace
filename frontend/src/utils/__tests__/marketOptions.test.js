@@ -32,8 +32,10 @@ test('buildFundFlowOption：柱色按正负，tooltip 带符号金额', () => {
   assert.deepEqual(buildFundFlowOption({ items: [] }), {})
 })
 
-test('buildActivityOption：无家数时为空配置', () => {
+test('buildActivityOption：无家数或任一核心项缺失时为空配置，不把 null 伪造成 0', () => {
   assert.deepEqual(buildActivityOption({}), {})
+  assert.deepEqual(buildActivityOption({ up: 3000, down: null, flat: 200 }), {})
+  assert.deepEqual(buildActivityOption({ up: 3000 }), {})
   const opt = buildActivityOption({ up: 3000, down: 1500, flat: 200 })
   assert.deepEqual(
     opt.series[0].data.map((d) => d.value),

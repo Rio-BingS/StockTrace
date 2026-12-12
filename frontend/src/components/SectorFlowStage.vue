@@ -16,23 +16,24 @@ const periodLabel = computed(() => PERIOD_LABELS[props.period] || '当日')
 const summary = computed(() => props.data?.summary || {})
 const inflowRows = computed(() => (props.data?.inflow_top || []).slice(0, 5))
 const outflowRows = computed(() => (props.data?.outflow_top || []).slice(0, 5))
-const inflowTotal = computed(() =>
-  inflowRows.value.length
-    ? inflowRows.value.reduce((sum, row) => sum + Number(row.net || 0), 0)
-    : null,
-)
-const outflowTotal = computed(() =>
-  outflowRows.value.length
-    ? outflowRows.value.reduce((sum, row) => sum + Number(row.net || 0), 0)
-    : null,
-)
+function sumNet(rows) {
+  const valid = rows.map((row) => row.net).filter((v) => v != null && Number.isFinite(Number(v)))
+  if (!valid.length) return null
+  return valid.reduce((sum, v) => sum + Number(v), 0)
+}
+const inflowTotal = computed(() => sumNet(inflowRows.value))
+const outflowTotal = computed(() => sumNet(outflowRows.value))
 const netTone = computed(() => netToneLabel(summary.value.net_total))
 
 function barWidth(row, side) {
+  if (row.net == null || !Number.isFinite(Number(row.net))) return '0%'
   const rows = side === 'in' ? inflowRows.value : outflowRows.value
-  const maximum = Math.max(...rows.map((item) => Math.abs(Number(item.net || 0))), 0)
+  const maximum = Math.max(
+    ...rows.filter((item) => item.net != null).map((item) => Math.abs(Number(item.net))),
+    0,
+  )
   if (!maximum) return '0%'
-  return `${Math.max(4, (Math.abs(Number(row.net || 0)) / maximum) * 100)}%`
+  return `${Math.max(4, (Math.abs(Number(row.net)) / maximum) * 100)}%`
 }
 </script>
 

@@ -182,7 +182,7 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <div v-else class="hint">还没有配置，点击「新增服务商」添加。</div>
+    <div v-else-if="!errorMsg" class="hint">还没有配置，点击「新增服务商」添加。</div>
 
     <!-- Teleport 到 body，背景 #app 才能整体设为 inert（FEX-04） -->
     <Teleport to="body">

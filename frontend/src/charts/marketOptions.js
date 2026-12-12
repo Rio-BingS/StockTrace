@@ -52,12 +52,13 @@ export function buildFundFlowOption(mainHist) {
   }
 }
 
-/** 上涨 / 下跌 / 平盘家数环形图 */
+/** 上涨 / 下跌 / 平盘家数环形图：缺项时不以 0 冒充，防止比例失真 */
 export function buildActivityOption(activity) {
   const a = activity || {}
-  const up = a.up ?? 0
-  const down = a.down ?? 0
-  const flat = a.flat ?? 0
+  if (a.up == null || a.down == null || a.flat == null) return {}
+  const up = a.up
+  const down = a.down
+  const flat = a.flat
   if (!up && !down && !flat) return {}
   return {
     backgroundColor: 'transparent',

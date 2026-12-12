@@ -71,7 +71,7 @@ const flowSummary = computed(() => flowData.value?.summary || {})
 const flowNote = computed(() => flowData.value?.note || '')
 
 function setFlowPeriod(p) {
-  if (flowPeriod.value === p) return
+  if (flowPeriod.value === p && flowData.value && !flowError.value && !flowLoading.value) return
   flowPeriod.value = p
   loadFlow()
 }
