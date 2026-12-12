@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Dashboard from '../views/Dashboard.vue'
+import { toastError } from '../stores/feedback.js'
 import { pageTitle, scrollBehavior } from '../utils/routerHelpers.js'
 
 // 首页静态导入；其余页面按路由懒加载，避免 echarts 与市场页全部打进主包
@@ -99,6 +100,26 @@ const router = createRouter({
 
 router.afterEach((to) => {
   document.title = pageTitle(to.meta.title)
+})
+
+// 路由懒加载失败兜底（如发版后旧 index.html 引用已删除的哈希分包，或瞬时 429/网络抖动）：
+// 同一目标路径 15 秒内最多自动整页跳转刷新一次，避免死循环；仍失败则给出可见错误提示而非静默无反应
+const _CHUNK_ERR_RE =
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk/i
+
+router.onError((err, to) => {
+  console.error('路由加载失败', err)
+  const msg = String(err?.message || err || '')
+  if (_CHUNK_ERR_RE.test(msg) && to?.fullPath) {
+    const key = `st_chunk_reload:${to.fullPath}`
+    const last = Number(sessionStorage.getItem(key) || 0)
+    if (Date.now() - last > 15000) {
+      sessionStorage.setItem(key, String(Date.now()))
+      window.location.assign(to.fullPath)
+      return
+    }
+  }
+  toastError('页面模块加载失败，请刷新页面重试')
 })
 
 export default router
