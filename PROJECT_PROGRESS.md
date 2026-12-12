@@ -2,7 +2,7 @@
 
 > 面向接手者：先读 `CLAUDE.md`，再看这里的「待办与已知问题」。历史细节在 git log（本文件只留一行式索引），不要在此重复叙事。
 
-最后更新：2026-12-03
+最后更新：2026-12-12
 
 ## 当前状态
 
@@ -30,7 +30,8 @@
 7. **2026-09-05 功能包待部署验证**：快照积累（上条）、价格提醒（`PriceAlert`/`AlertEvent` + 盘中/收盘评估 + 可选 `STOCKTRACE_PUSH_URL` 推送）、持仓成本盈亏（Stock.cost_price/quantity + 看板统计）、选股预设（`/api/screener/presets/`）、AiCallLog 90 天清理。后端 101 测试过；**已部署 VPS 并重启验证**（2026-09-05；当日「快照已落库」后来查明仅本地生效，VPS 上行业/概念/大盘快照当时为 0 行，2026-09-07 才修复——见第 6 条）。**行业 60 日回填未完成**：东财 push2 clist 接口当时持续 502，上游恢复后在 VPS 重跑 `nohup python manage.py backfill_market_snapshots --days 60 > /tmp/backfill.log 2>&1 &` 即可；概念/ETF 份额无上游历史，只能向前积累（约 1 个月凑齐首个 20 日窗口）。
 8. **探测器模块（已演进至 v2 口径 + 离线回测）**：`backend/stocks/detector/` 子包（constants/registry/dimensions/calm/signals/review/scan/views + `backtest/`）+ `/detector` 前端页 + 17:15 日度扫描。口径与边界详见 `CLAUDE.md`「探测器口径与边界」：个股已接新浪流通股本算真实换手率分位；自动调参默认关闭（`DETECTOR_AUTO_TUNE=0`，演练流水进 `DetectorTuneLog`），且已修复复盘基线局部波动率去前视、权重下限 `0.75` 防死锁、5 日非重叠配对检验、个股/指数停牌日历轴对齐与事务外只读复盘。
 9. ~~既有测试失败（`test_sina_fallback_when_em_fails`）~~ ✅ 已修复；2026-12-03 同步修复了 `v1.8.1` 发版漏同步 `package.json`、Windows 下 Prettier CRLF（`.gitattributes`）及 9 项 Windows 平台测试兼容问题。
-10. **2026-12-03 多维度审核整改完成（待发布新标签并同步 VPS）**：涵盖前端自选分组 `group` 字段契约/ETF 详情/设置弹窗/空值语义与异步竞态、后端长假复权检测/ETF 快照合并保护/移除调度进程无效内存预热/日历缓存键与单飞/`push2his` 冷却与取消、LLM 连接层固定 IP 防 DNS 重绑定/推送日志脱敏/REST 写接口与选股 DSL 校验、探测器 `DET-H1~H7` 及 1H2G systemd 内存配额收紧（900M+650M）。
+10. **2026-12-03 多维度审核整改完成**：涵盖前端自选分组 `group` 字段契约/ETF 详情/设置弹窗/空值语义与异步竞态、后端长假复权检测/ETF 快照合并保护/移除调度进程无效内存预热/日历缓存单飞/`push2his` 冷却与取消、LLM 连接层固定 IP 防 DNS 重绑定/推送日志脱敏/REST 写接口与选股 DSL 校验、探测器 `DET-H1~H7` 及 1H2G systemd 内存配额收紧（900M+650M）。
+11. **2026-12-12 深度审计整改完成（`fix/audit-remediation` 分支，待合并与 VPS 部署）**：涵盖前端全局涨跌色优先级防覆盖、KeepAlive 切回恢复与空态/未知值修复；行情中心 ETF 失败不重打时间戳、缓存与 `meta`/`is_live` 解耦、国家队 1d/3d/5d 日期对齐、走势 `ytd` 精确起点、大盘/北向 1d/3d/5d 交易日对齐与缺天披露、板块单飞与可取消翻页；日 K 收盘缺当日换源与高低点自动回填、17:10 补跑、新浪分钟直连、提醒 `is_final`/昨收/除权防护、搜索单飞与禁止 PATCH 改 `code`；LLM 流式总超时与 2MB 响应体上限、`trust_env=False`、生产锁目录统一与 `DEPLOY.md` 同步；探测器超龄 `expired` 终态、回测停牌/新股对齐与复盘/调参回退（含 2 处轻量迁移 `0022`/`0023`）。待网络正常时在前端补跑一次 `npm audit fix`。
 
 ## 2026-09-04 数据准确性核对（全页面实拉交叉核对）
 
